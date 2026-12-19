@@ -330,27 +330,3 @@ function search(s, depth, alpha, beta, ply) {
   }
   return v;
 }
-function pickEngineMove(s, difficulty) {
-  var moves = orderMoves(legalMoves(s, s.turn));
-  if (!moves.length) return null;
-  var depth = difficulty === "easy" ? 1 : difficulty === "hard" ? 3 : 2;
-  var noise = difficulty === "easy" ? 130 : difficulty === "medium" ? 18 : 0;
-  var maximizing = s.turn === "w";
-  var best = null, bestScore = maximizing ? -Infinity : Infinity;
-  var scored = [];
-  for (var i = 0; i < moves.length; i++) {
-    var v = search(applyMove(s, moves[i], true), depth - 1, -Infinity, Infinity, 1);
-    var jitter = noise ? (Math.random() * 2 - 1) * noise : 0;
-    scored.push({ m: moves[i], v: v });
-    var adj = v + (maximizing ? jitter : -jitter);
-    if (maximizing ? adj > bestScore : adj < bestScore) { bestScore = adj; best = moves[i]; }
-  }
-  // Easy mode: sometimes just blunder a random move (but not into instant mate if avoidable)
-  if (difficulty === "easy" && moves.length > 1 && Math.random() < 0.22) {
-    var pool = scored.filter(function (x) {
-      return maximizing ? x.v > -90000 : x.v < 90000;
-    });
-    if (pool.length) best = pool[(Math.random() * pool.length) | 0].m;
-  }
-  return best;
-}

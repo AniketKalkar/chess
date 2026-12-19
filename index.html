@@ -17,10 +17,8 @@
 
   <div class="top-row">
     <div class="mode-seg" role="group" aria-label="Mode" id="modeSeg">
-      <button type="button" data-mode="play">Play</button>
-      <button type="button" data-mode="learn">Learn</button>
-      <button type="button" data-mode="puzzle">Puzzles</button>
-      <button type="button" data-mode="friend">Friend</button>
+      <button type="button" data-mode="puzzle" class="on" aria-pressed="true">Puzzles</button>
+      <button type="button" data-mode="learn" aria-pressed="false">Learn</button>
     </div>
     <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Toggle sound">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="sound-waves" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="sound-waves" d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>
@@ -34,9 +32,9 @@
 
   <div class="board-col">
     <div class="bar">
-      <div class="avatar" id="topAvatar" aria-hidden="true">M</div>
+      <div class="avatar" id="topAvatar" aria-hidden="true">O</div>
       <div class="who">
-        <span class="name" id="topName">Muse</span>
+        <span class="name" id="topName">Opponent</span>
         <span class="side" id="topSide">plays Black</span>
       </div>
       <div class="captured" id="topCaptured" aria-label="Captured pieces"></div>
@@ -55,15 +53,6 @@
           <div class="promo-row" id="promoRow"></div>
         </div>
       </div>
-      <div class="overlay" id="overOverlay">
-        <div class="card">
-          <div class="result-icon" id="overIcon" aria-hidden="true"></div>
-          <h2 id="overTitle">Checkmate</h2>
-          <p id="overText"></p>
-          <button class="btn primary" id="playAgainBtn" type="button" style="width:100%;">Play again</button>
-          <button class="btn" id="reviewBtn" type="button" style="width:100%; margin-top:9px;">Look at the board</button>
-        </div>
-      </div>
     </div>
 
     <div class="bar">
@@ -74,48 +63,10 @@
       </div>
       <div class="captured" id="bottomCaptured" aria-label="Captured pieces"></div>
     </div>
-    <div class="status" id="status" aria-live="polite">Your move</div>
+    <div class="status" id="status" aria-live="polite">Your move — find the best one</div>
   </div>
 
   <div class="side-col">
-    <div class="panel" id="speechPanel">
-      <div class="speech-row">
-        <div class="avatar muse" aria-hidden="true">M</div>
-        <div class="speech" id="speech" aria-live="polite"></div>
-      </div>
-    </div>
-
-    <div class="panel" id="historyPanel">
-      <div class="seg-label">Moves</div>
-      <div class="history" id="history" aria-label="Move history shown as piece icons"></div>
-    </div>
-
-    <div class="panel" id="playPanel">
-      <button class="btn primary" id="newBtn" type="button">New Game</button>
-      <div class="seg-label" id="diffLabel">How hard should Muse play?</div>
-      <div class="seg" role="group" aria-labelledby="diffLabel" id="diffSeg">
-        <button type="button" data-diff="easy">Easy</button>
-        <button type="button" data-diff="medium">Medium</button>
-        <button type="button" data-diff="hard">Hard</button>
-      </div>
-      <div class="btn-row three">
-        <button class="btn" id="undoBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
-          Undo
-        </button>
-        <button class="btn danger" id="resignBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/></svg>
-          <span id="resignLabel">Resign</span>
-        </button>
-        <button class="btn" id="flipBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13"/><path d="m4 14 3 3 3-3"/><path d="M17 20V7"/><path d="m14 10 3-3 3 3"/></svg>
-          Flip
-        </button>
-      </div>
-      <button class="btn" id="playAsBtn" type="button">Play as Black</button>
-      <p class="hint-text">Tap a piece to see where it can go — a dot is a move, a ring is a capture. Dragging works too.</p>
-    </div>
-
     <div class="panel" id="learnPanel" hidden>
       <div id="learnListView">
         <div class="learn-head">
@@ -160,7 +111,7 @@
       </div>
     </div>
 
-    <div class="panel" id="puzzlePanel" hidden>
+    <div class="panel" id="puzzlePanel">
       <div class="coach-row" id="coachRow">
         <div class="coach-avatar" aria-hidden="true">M</div>
         <div class="coach-bubble">
@@ -172,6 +123,12 @@
         <span class="coach-label" id="coachLabel">Coach</span>
         <button class="coach-toggle on" id="coachToggleBtn" type="button" aria-pressed="true" aria-label="Puzzle coach">On</button>
       </div>
+      <div class="diff-seg" role="group" aria-label="Puzzle difficulty" id="diffSeg">
+        <button type="button" data-diff="easy">Easy</button>
+        <button type="button" data-diff="medium">Medium</button>
+        <button type="button" data-diff="hard">Hard</button>
+        <button type="button" data-diff="mixed" class="on" aria-pressed="true">Mixed</button>
+      </div>
       <div class="puzzle-goal" id="puzzleGoalWrap" hidden>
         <div class="goal" id="puzzleGoal">Checkmate in 1</div>
         <div class="to-move" id="puzzleToMove"></div>
@@ -181,8 +138,9 @@
       <div class="stats">
         <div class="stat"><div class="v" id="statRating">800</div><div class="l">Rating</div></div>
         <div class="stat"><div class="v" id="statStreak">0</div><div class="l">Streak</div></div>
-        <div class="stat"><div class="v" id="statSolved">0/75</div><div class="l">Solved</div></div>
+        <div class="stat"><div class="v" id="statSolved">0/120</div><div class="l">Solved</div></div>
       </div>
+      <div class="tier-counts" id="tierCounts"></div>
       <div class="feedback" id="puzzleFeedback" aria-live="polite"></div>
       <button class="btn primary" id="nextPuzzleBtn" type="button" hidden>Next Puzzle</button>
       <div class="btn-row three">
@@ -190,17 +148,9 @@
         <button class="btn" id="solutionBtn" type="button">Solution</button>
         <button class="btn" id="skipBtn" type="button">Skip</button>
       </div>
-      <p class="hint-text">Puzzles come in random order, matched loosely to your rating — mates, traps, promotions, rescues. Only the first wrong try on a puzzle costs rating — retries after that are free. Hints cost a little too.</p>
+      <p class="hint-text">120 checkmate puzzles: Easy is mate in 1, Medium mate in 2, Hard mate in 3. Order is random with no repeats until a section runs out. Only the first wrong try costs rating — retries are free. Hints cost a little too.</p>
     </div>
 
-    <div class="panel" id="friendPanel" hidden>
-      <button class="btn primary" id="friendNewBtn" type="button">New Game</button>
-      <div class="btn-row">
-        <button class="btn" id="friendUndoBtn" type="button">Undo</button>
-        <button class="btn" id="friendFlipBtn" type="button" aria-pressed="true">Auto-flip: On</button>
-      </div>
-      <p class="hint-text">Pass and play on this device — take turns with a friend sitting next to you. The board flips to whoever is to move.</p>
-    </div>
   </div>
 </main>
 

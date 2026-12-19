@@ -39,16 +39,3 @@ function setPieceContent(el, t) {
   if (svg) el.innerHTML = svg;
   else el.textContent = GLYPH[t];
 }
-function appendPieceIcon(parent, t) {
-  var svg = pieceSVG(t);
-  if (!svg) {
-    var glyph = document.createElement("span");
-    glyph.className = "picon picon-" + t;
-    glyph.textContent = GLYPH[t];
-    parent.appendChild(glyph);
-    return;
-  }
-  var wrap = document.createElement("span");
-  wrap.innerHTML = svg;
-  parent.appendChild(wrap.firstChild);
-}
