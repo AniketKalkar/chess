@@ -143,6 +143,18 @@
         <div class="stat"><div class="v" id="statStreak">0</div><div class="l">Streak</div></div>
         <div class="stat"><div class="v" id="statSolved">0/120</div><div class="l">Solved</div></div>
       </div>
+      <div class="streak-bar" id="streakBar">
+        <div class="streak-head">
+          <span class="streak-now">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.2-.7 5-2.2 6.6C8.4 10.6 7 12 7 14a5 5 0 0 0 10 0c0-1.4-.6-2.6-1.4-3.8-.3 1-.9 1.8-1.8 2.3.3-3.4-.5-7-1.8-10zM12 21.5a6.8 6.8 0 0 1-6.8-6.8c0-2.9 1.7-5 3.2-6.7C10 6 11.3 4.4 11.2 2c2.9 2.2 4.6 5.3 4.7 8.6.7-.6 1.2-1.4 1.5-2.4 1.4 1.7 2.4 3.9 2.4 6.5A6.8 6.8 0 0 1 12 21.5z"/></svg>
+            <span id="streakLabel">Streak 0</span>
+          </span>
+          <span class="streak-best" id="streakBest" aria-live="polite">Set your first streak</span>
+        </div>
+        <div class="streak-track" id="streakTrack" role="progressbar" aria-label="Streak progress toward your best streak" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0">
+          <i class="streak-fill" id="streakFill"></i>
+        </div>
+      </div>
       <div class="tier-counts" id="tierCounts"></div>
       <div class="feedback" id="puzzleFeedback" aria-live="polite"></div>
       <button class="btn primary" id="nextPuzzleBtn" type="button" hidden>Next Puzzle</button>

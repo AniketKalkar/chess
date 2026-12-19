@@ -428,6 +428,51 @@
   .stat { background: var(--panel2); border-radius: 9px; padding: 8px 4px; }
   .stat .v { font-size: 19px; font-weight: 900; }
   .stat .l { font-size: 11.5px; color: var(--ink-soft); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+  /* streak bar: current streak filling toward the best-streak benchmark.
+     Warm flame fill so it reads apart from the blue solved-progress bar. */
+  .streak-bar {
+    background: var(--panel2); border-radius: 9px; padding: 9px 11px 10px;
+  }
+  .streak-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 7px; line-height: 1.2;
+  }
+  .streak-now {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 14.5px; font-weight: 900; white-space: nowrap;
+  }
+  .streak-now svg { width: 16px; height: 16px; flex: 0 0 16px; color: #f59e0b; }
+  .streak-best {
+    font-size: 12.5px; font-weight: 800; color: var(--ink-soft);
+    text-align: right; white-space: nowrap;
+  }
+  .streak-bar.celebrating .streak-best { color: #fbbf24; }
+  .streak-track {
+    --bench: 1;
+    position: relative; height: 10px; border-radius: 99px;
+    background: #31363f; overflow: hidden;
+  }
+  .streak-fill {
+    display: block; height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, #d97706, #f59e0b 55%, #fbbf24);
+    transition: width .55s cubic-bezier(.25,.8,.3,1);
+  }
+  /* one notch per puzzle in the benchmark, while the count is readable */
+  .streak-track.segmented::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: repeating-linear-gradient(90deg,
+      transparent 0 calc(100% / var(--bench) - 2px),
+      rgba(20,22,26,.55) calc(100% / var(--bench) - 2px) calc(100% / var(--bench)));
+  }
+  .streak-bar.celebrating { animation: streak-glow 1.15s ease-in-out 2; }
+  .streak-bar.celebrating .streak-now svg { animation: flame-pop .55s cubic-bezier(.2,1.6,.35,1) 2; }
+  @keyframes streak-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); }
+    50% { box-shadow: 0 0 0 2px rgba(245,158,11,.75), 0 0 18px rgba(245,158,11,.45); }
+  }
+  @keyframes flame-pop {
+    0% { transform: scale(1); } 45% { transform: scale(1.45) rotate(-6deg); } 100% { transform: scale(1); }
+  }
   .feedback {
     display: none; text-align: center; font-weight: 800; font-size: 15.5px;
     border-radius: 9px; padding: 11px 12px; line-height: 1.4;
@@ -648,6 +693,11 @@
     }
     main.coach-above #puzzlePanel .stat .v { font-size: 15px; }
     main.coach-above #puzzlePanel .stat .l { font-size: 10px; }
+    main.coach-above #streakBar { order: 3; padding: 7px 10px 8px; }
+    main.coach-above .streak-head { margin-bottom: 5px; }
+    main.coach-above .streak-now { font-size: 13.5px; }
+    main.coach-above .streak-best { font-size: 12px; }
+    main.coach-above .streak-track { height: 8px; }
     main.coach-above #nextPuzzleBtn { order: 4; }
     main.coach-above #puzzlePanel .btn-row { order: 5; }
     /* once solved, Next Puzzle is the action — Hint/Solution/Skip step aside */
@@ -681,4 +731,7 @@
     .mate-banner.show { animation: none; opacity: 1; transform: translate(-50%, 0) scale(1); }
     .mate-badge { animation: none; }
     .btn.hint-pulse { animation: none; box-shadow: 0 3px 0 #26292e, 0 0 0 3px var(--accent); }
+    .streak-fill { transition: none; }
+    .streak-bar.celebrating, .streak-bar.celebrating .streak-now svg { animation: none; }
+    .streak-bar.celebrating { box-shadow: 0 0 0 2px rgba(245,158,11,.75); }
   }

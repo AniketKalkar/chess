@@ -390,6 +390,7 @@ if (typeof document !== "undefined") (function () {
    "puzzleGoal", "puzzleGoalWrap", "puzzleToMove", "puzzleMeta", "puzzleProgress", "statRating", "statStreak", "wrongX",
    "coachRow", "coachToMove", "coachLine", "coachToggleBtn",
    "statSolved", "puzzleFeedback", "nextPuzzleBtn", "hintBtn", "solutionBtn", "skipBtn", "diffSeg", "tierCounts",
+   "streakBar", "streakLabel", "streakBest", "streakTrack", "streakFill",
    "promoOverlay", "promoRow"]
    .forEach(function (id) { els[id] = document.getElementById(id); });
 
@@ -399,7 +400,8 @@ if (typeof document !== "undefined") (function () {
 
   /* puzzles */
   var pz = {
-    rating: 800, streak: 0, solved: {}, seen: {}, currentId: 0,
+    rating: 800, streak: 0, bestStreak: 0, streakMsg: "", streakMsgTimer: null,
+    solved: {}, seen: {}, currentId: 0,
     state: null, color: "w", ply: 0, misses: 0, hints: 0,
     hintLevel: 0, solvedNow: false, solutionShown: false,
     locked: false, penalty: 0, startMaterial: 0, lineOverride: null, recentGoals: [],
@@ -596,7 +598,8 @@ if (typeof document !== "undefined") (function () {
   function savePuzzles() {
     try {
       localStorage.setItem(PUZZLE_KEY, JSON.stringify({
-        rating: pz.rating, streak: pz.streak, solved: pz.solved,
+        rating: pz.rating, streak: pz.streak, bestStreak: pz.bestStreak,
+        solved: pz.solved,
         seen: pz.seen, currentId: pz.currentId, coachOn: pz.coachOn,
         difficulty: pz.difficulty
       }));
@@ -609,7 +612,11 @@ if (typeof document !== "undefined") (function () {
         var d = JSON.parse(raw);
         if (!d) return;
         pz.rating = typeof d.rating === "number" ? d.rating : 800;
-        pz.streak = d.streak || 0;
+        pz.streak = Math.max(0, Math.floor(d.streak) || 0);
+        /* Seed the benchmark from the current streak for saves made
+           before best-streak tracking, so nobody loses their mark. */
+        pz.bestStreak = Math.max(pz.streak,
+          Math.max(0, Math.floor(d.bestStreak) || 0));
         pz.solved = d.solved || {};
         pz.seen = d.seen || {};
         pz.currentId = d.currentId >= 1 && d.currentId <= PUZZLES.length ? d.currentId : 0;
@@ -627,7 +634,9 @@ if (typeof document !== "undefined") (function () {
         var od = JSON.parse(old);
         if (od) {
           pz.rating = typeof od.rating === "number" ? od.rating : 800;
-          pz.streak = od.streak || 0;
+          pz.streak = Math.max(0, Math.floor(od.streak) || 0);
+          pz.bestStreak = Math.max(pz.streak,
+            Math.max(0, Math.floor(od.bestStreak) || 0));
           pz.coachOn = od.coachOn !== false;
         }
       }
@@ -1269,6 +1278,7 @@ if (typeof document !== "undefined") (function () {
     pendingPromo = null;
     els.promoOverlay.classList.remove("show");
     els.nextPuzzleBtn.hidden = true;
+    clearStreakMsg();
     setFeedback("", "");
     setCoach(coachQuestion(p));
     resetBoardView();
@@ -1293,6 +1303,49 @@ if (typeof document !== "undefined") (function () {
       if (pz.state && inCheck(pz.state.board, pz.color)) label += " \u00B7 Check!";
     }
     el.appendChild(document.createTextNode(" " + label));
+  }
+  /* Streak bar: the current streak fills toward the longest-streak
+     benchmark. A reset empties it and the chase starts again; matching
+     the benchmark fills it, and beating it moves the benchmark up with
+     the streak (bar stays full) with a brief celebration. */
+  function renderStreakBar() {
+    var best = Math.max(pz.bestStreak, pz.streak);
+    var bench = Math.max(1, best);
+    els.streakLabel.textContent = "Streak " + pz.streak;
+    var note;
+    if (pz.streakMsg) note = pz.streakMsg;
+    else if (best === 0) note = "Set your first streak";
+    else if (pz.streak >= best) note = "Best " + best + " — keep going";
+    else {
+      var toGo = best - pz.streak;
+      note = "Best " + best + " · " + toGo + " to go";
+    }
+    els.streakBest.textContent = note;
+    els.streakBar.classList.toggle("celebrating", !!pz.streakMsg);
+    els.streakFill.style.width =
+      Math.min(100, Math.round(pz.streak / bench * 100)) + "%";
+    els.streakTrack.style.setProperty("--bench", bench);
+    els.streakTrack.classList.toggle("segmented", bench >= 2 && bench <= 16);
+    els.streakTrack.setAttribute("aria-valuemax", bench);
+    els.streakTrack.setAttribute("aria-valuenow", Math.min(pz.streak, bench));
+    els.streakTrack.setAttribute("aria-valuetext",
+      "Streak " + pz.streak + " of best " + best);
+  }
+  function celebrateStreak(msg) {
+    pz.streakMsg = msg;
+    if (pz.streakMsgTimer) clearTimeout(pz.streakMsgTimer);
+    pz.streakMsgTimer = setTimeout(function () {
+      pz.streakMsg = "";
+      pz.streakMsgTimer = null;
+      if (mode === "puzzle") renderPuzzlePanel();
+    }, 2800);
+  }
+  function clearStreakMsg() {
+    pz.streakMsg = "";
+    if (pz.streakMsgTimer) {
+      clearTimeout(pz.streakMsgTimer);
+      pz.streakMsgTimer = null;
+    }
   }
   function renderPuzzlePanel() {
     var p = currentPuzzle();
@@ -1325,6 +1378,7 @@ if (typeof document !== "undefined") (function () {
     els.statRating.textContent = pz.rating;
     els.statStreak.textContent = pz.streak;
     els.statSolved.textContent = solvedCount() + "/" + PUZZLES.length;
+    renderStreakBar();
     els.hintBtn.disabled = pz.solvedNow || pz.solutionShown || pz.locked;
     els.solutionBtn.disabled = pz.solvedNow || pz.solutionShown || pz.locked;
     els.skipBtn.disabled = pz.locked;
@@ -1454,7 +1508,16 @@ if (typeof document !== "undefined") (function () {
     pz.locked = false;
     var firstTime = !pz.solved[p.id];
     pz.solved[p.id] = true;
+    var prevBest = pz.bestStreak;
     pz.streak++;
+    if (pz.streak > prevBest) {
+      pz.bestStreak = pz.streak;
+      celebrateStreak(prevBest === 0 ? "First streak set!" : "New best streak!");
+    } else if (pz.streak === prevBest && prevBest > 1) {
+      celebrateStreak("You matched your best!");
+    } else {
+      clearStreakMsg();
+    }
     var base = 10 + p.goal * 3;
     var diffBonus = Math.max(-6, Math.min(10, Math.round((p.rating - pz.rating) / 60)));
     var delta = Math.max(4, base + diffBonus - pz.hints * 4);
@@ -2176,6 +2239,7 @@ if (typeof document !== "undefined") (function () {
     var p = currentPuzzle();
     pz.solutionShown = true;
     pz.streak = 0;
+    clearStreakMsg();
     els.hintBtn.classList.remove("hint-pulse");
     pz.locked = true;
     clearSelection();
