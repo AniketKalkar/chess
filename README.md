@@ -1,4 +1,6 @@
-# Chess by Aniket
+# King Down
+
+*by Aniket*
 
 A chess puzzles and learning app. No backend, no build step — pure HTML, CSS and JavaScript.
 
