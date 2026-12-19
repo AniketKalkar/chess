@@ -1,0 +1,637 @@
+/* Chess — styles (split from the single-file build) */
+  button { min-height: 2.75rem; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    color-scheme: dark;
+    --bg: #312e2b;
+    --panel: #272522;
+    --panel2: #21201d;
+    --ink: #f2f0ec;
+    --ink-soft: #bababa;
+    --line: #3d3a37;
+    --green: #81b64c;
+    --green-dark: #5d8a37;
+    --green-hover: #95c65c;
+    --sq-light: #eeeed2;
+    --sq-dark: #769656;
+    --hl-last: rgba(246, 246, 105, .55);
+    --hl-sel: rgba(246, 246, 105, .75);
+    --dot: rgba(20, 60, 20, .28);
+    --shadow: 0 10px 32px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.4);
+  }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100dvh;
+  }
+  /* Fit-to-viewport board sizing: --board is the smaller of the available
+     column width and the height left after the mode tabs, both player bars
+     and the status line, so the full board is always on screen even when a
+     host banner or browser chrome eats vertical space (100dvh is the
+     visible height inside whatever chrome surrounds the page). The reserve
+     below the board on mobile is: 12 top pad + 28 brand row + 10 gap + 52 tabs + 10 gap + 46 bar +
+     8 gap + 8 gap + 46 bar + 8 gap + 23 status + breathing room, plus any
+     bottom inset the host reserves (tab bar / safe area). */
+  main {
+    --board: min(calc(100vw - 24px), 616px,
+      calc(100dvh - 270px - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))));
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 12px 12px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  @media (min-width: 980px) {
+    main {
+      /* Desktop reserve: 14 top pad + 28 brand row + 10 gap + 52 tabs + 10 row gap + 46 bar + 8 +
+         board + 8 + 46 bar + 8 + 23 status + 14 bottom pad (+ margin). */
+      --board: min(660px, calc(100vw - 416px),
+        calc(100dvh - 274px - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))));
+      max-width: 1080px;
+      height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      display: grid;
+      grid-template-columns: var(--board) 370px;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      column-gap: 22px;
+      justify-content: center;
+      align-items: stretch;
+      padding: 14px 12px;
+    }
+    .board-col { grid-column: 1; grid-row: 3; align-self: start; }
+    .side-col {
+      grid-column: 2; grid-row: 3;
+      min-height: 0; overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: #4a4743 transparent;
+    }
+    .side-col > .panel { flex: 0 0 auto; }
+    .brand-row { grid-column: 1 / -1; grid-row: 1; }
+    .top-row { grid-column: 1 / -1; grid-row: 2; }
+  }
+  .top-row, .board-col, .side-col { width: 100%; }
+  .board-col { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+  .board-col > * { flex: 0 0 auto; }
+  .bar, .board-wrap, .status { width: var(--board); max-width: 100%; }
+  .side-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+  /* ---------- brand ---------- */
+  .brand-row {
+    width: 100%; height: 28px;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .brand-mark {
+    width: 28px; height: 28px; flex: 0 0 28px;
+    display: grid; place-items: center;
+    background: var(--green); color: #fff;
+    border-radius: 7px; box-shadow: 0 2px 0 var(--green-dark);
+    font-size: 20px; line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+  }
+  .brand-row h1 {
+    margin: 0; font-size: 21px; font-weight: 900;
+    letter-spacing: -.02em; line-height: 1;
+  }
+  .brand-row h1 span {
+    color: var(--ink-soft); font-size: 13.5px; font-weight: 700;
+    letter-spacing: 0; margin-left: 3px;
+  }
+
+  /* ---------- mode switch ---------- */
+  .top-row { display: flex; gap: 8px; align-items: stretch; }
+  .mode-seg {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr 1.15fr 1fr;
+    background: var(--panel2); border-radius: 10px; padding: 4px; gap: 4px;
+  }
+  .mode-seg button {
+    border: 0; background: transparent; color: var(--ink-soft);
+    font: inherit; font-weight: 700; font-size: 14.5px;
+    border-radius: 7px; cursor: pointer; padding: 8px 2px;
+    white-space: nowrap;
+  }
+  .mode-seg button.on { background: var(--green); color: #fff; box-shadow: 0 2px 0 var(--green-dark); }
+  .icon-btn {
+    border: 0; background: var(--panel2); color: var(--ink-soft);
+    border-radius: 10px; cursor: pointer; padding: 0 14px;
+    font: inherit; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .icon-btn svg { width: 19px; height: 19px; }
+
+  /* ---------- player bars ---------- */
+  .bar { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 1px 2px; }
+  .avatar {
+    width: 42px; height: 42px; flex: 0 0 42px;
+    border-radius: 6px;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 19px;
+    background: #4a4743; color: #fff;
+  }
+  .avatar.muse { background: var(--green); }
+  .avatar.you { background: #c98a2d; }
+  .avatar.white-side { background: #e8e6e3; color: #312e2b; }
+  .avatar.black-side { background: #1c1b19; color: #e8e6e3; border: 1px solid var(--line); }
+  .who { display: flex; flex-direction: column; line-height: 1.18; min-width: 0; flex: 0 0 auto; white-space: nowrap; }
+  .who .name { font-weight: 800; font-size: 16px; }
+  .who .side { font-size: 12.5px; color: var(--ink-soft); font-weight: 600; }
+  /* Captured pieces sit right after the name (chess.com style), on one line:
+     small icons with a slight overlap, tighter within a piece type and a
+     small gap between types. --cap is set per row by fillCaptured so a long
+     row shrinks instead of wrapping or pushing the bar around. */
+  .captured {
+    --cap: 28px;
+    flex: 1 1 auto; min-width: 0;
+    display: flex; align-items: flex-end; flex-wrap: nowrap;
+    min-height: 26px; padding-bottom: 2px;
+  }
+  .captured .cap {
+    font-size: var(--cap); line-height: 1;
+    margin-left: calc(var(--cap) * -0.16);
+    display: grid; place-items: end center;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+  }
+  .captured .cap:first-child { margin-left: 0; }
+  .captured .cap.group-start { margin-left: 3px; }
+  .cap-w { color: #fdfdf8; text-shadow: 0 0 2px #3a3a32, 1px 1px 1px #3a3a32, -1px 0 1px #3a3a32, 0 -1px 1px #3a3a32; --pf: #fdfdf8; --ps: #3a3a32; --pd: #3a3a32; }
+  .cap-b { color: #1a1713; text-shadow: 0 0 2px rgba(255,250,238,.95), 1px 0 1px rgba(255,250,238,.8), -1px 0 1px rgba(255,250,238,.8), 0 1px 1px rgba(255,250,238,.8), 0 -1px 1px rgba(255,250,238,.8); --pf: #1a1713; --ps: rgba(255,250,238,.9); --pd: rgba(255,250,238,.95); }
+  .adv {
+    font-size: 13px; font-weight: 800; color: var(--ink-soft);
+    margin-left: 7px; align-self: center; line-height: 1; flex: 0 0 auto;
+  }
+
+  /* ---------- board ---------- */
+  .board-wrap { position: relative; }
+  .board {
+    position: relative; width: 100%; aspect-ratio: 1 / 1;
+    border-radius: 8px; overflow: hidden;
+    box-shadow: var(--shadow);
+    container-type: inline-size;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    cursor: pointer;
+  }
+  .squares { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+  .sq { position: relative; }
+  .sq.light { background: var(--sq-light); }
+  .sq.dark { background: var(--sq-dark); }
+  .sq::after { content: ""; position: absolute; inset: 0; background: transparent; transition: background .13s ease; pointer-events: none; }
+  .sq.last::after { background: var(--hl-last); }
+  .sq.selected::after { background: var(--hl-sel); }
+  .sq.hover::after { background: rgba(255,255,255,.38); }
+  .sq.wrong::after { background: rgba(220, 53, 47, .65); }
+  .sq.correct::after { background: rgba(129, 182, 76, .75); }
+  .sq.hint-from::after { background: rgba(66, 135, 245, .55); }
+  .sq.learn-hl::after { background: rgba(66, 135, 245, .48); }
+  .sq.learn-hl.wrong::after { background: rgba(220, 53, 47, .65); }
+  .sq.learn-hl.correct::after { background: rgba(129, 182, 76, .75); }
+  .sq.learn-from { box-shadow: inset 0 0 0 0.9cqw rgba(246, 201, 69, .95); }
+  .sq.learn-target { box-shadow: inset 0 0 0 0.9cqw rgba(66, 135, 245, .95); }
+  .sq.learn-target::before {
+    content: "\2605"; position: absolute; top: 1%; right: 5%; z-index: 5;
+    font-size: 4.6cqw; line-height: 1; color: #ffd23e;
+    text-shadow: 0 1px 2px rgba(0,0,0,.65), 0 0 3px rgba(0,0,0,.45);
+    pointer-events: none;
+  }
+  .wrong-x {
+    position: absolute; width: 12.5%; height: 12.5%; z-index: 7;
+    display: none; place-items: center; pointer-events: none;
+    font-size: 7.5cqw; font-weight: 900; line-height: 1; color: #d92c22;
+    text-shadow: 0 0 3px #fff, 1.5px 0 1px #fff, -1.5px 0 1px #fff,
+      0 1.5px 1px #fff, 0 -1.5px 1px #fff, 0 3px 5px rgba(0,0,0,.4);
+  }
+  .wrong-x.show { display: grid; animation: wrong-pop .18s ease; }
+  @keyframes wrong-pop {
+    0% { transform: scale(.55); } 60% { transform: scale(1.18); } 100% { transform: scale(1); }
+  }
+  .piece.wrong-anim { filter: drop-shadow(0 8px 9px rgba(0,0,0,.45)); }
+  .btn.hint-pulse { animation: hint-pulse .95s ease-in-out infinite; }
+  @keyframes hint-pulse {
+    0%, 100% { box-shadow: 0 3px 0 #2a2825, 0 0 0 0 rgba(129,182,76,.55); }
+    50% { box-shadow: 0 3px 0 #2a2825, 0 0 0 9px rgba(129,182,76,0); background: #4a5a3d; }
+  }
+  .sq.hint-to { box-shadow: inset 0 0 0 0.9cqw rgba(66,135,245,.95); }
+  .sq.check::after {
+    background: radial-gradient(circle at 50% 50%, rgba(220,53,47,.85) 16%, rgba(220,53,47,.3) 60%, transparent 78%);
+  }
+  .sq .marker { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3; }
+  .sq .marker i { display: block; width: 29%; height: 29%; border-radius: 50%; background: var(--dot); }
+  .sq .marker.ring i { width: 90%; height: 90%; background: transparent; border: 1cqw solid var(--dot); }
+  .pieces { position: absolute; inset: 0; pointer-events: none; }
+  .piece {
+    position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%;
+    display: grid; place-items: center;
+    font-size: 10.4cqw; line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+    transition: transform .26s cubic-bezier(.3,.8,.35,1);
+    will-change: transform; z-index: 2;
+  }
+  .piece.no-anim { transition: none; }
+  .piece.dragging { transition: none; z-index: 6; filter: drop-shadow(0 10px 12px rgba(0,0,0,.45)); }
+  .piece.w {
+    color: #fffef7;
+    text-shadow: 0 0 2px #2e2a24, 1.5px 0 1px #2e2a24, -1.5px 0 1px #2e2a24,
+      0 1.5px 1px #2e2a24, 0 -1.5px 1px #2e2a24, 0 4px 5px rgba(0,0,0,.35);
+    --pf: #fffef7; --ps: #2e2a24; --pd: #2e2a24;
+  }
+  .piece.b {
+    color: #211d19;
+    text-shadow: 0 0 2px rgba(255,250,238,.9), 1px 0 1px rgba(255,250,238,.65),
+      -1px 0 1px rgba(255,250,238,.65), 0 1px 1px rgba(255,250,238,.65), 0 4px 5px rgba(0,0,0,.4);
+    --pf: #211d19; --ps: #fff6e6; --pd: #fff6e6;
+  }
+  .piece.mine { cursor: grab; }
+
+  /* pawn + bishop are drawn shapes (the font glyphs read as a fat blob and a
+     thin cross); fill/outline/detail colours come from --pf/--ps/--pd above */
+  svg.psvg { display: block; }
+  svg.psvg .f {
+    fill: var(--pf, #fffef7); stroke: var(--ps, #2e2a24);
+    stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
+  }
+  svg.psvg .d {
+    fill: none; stroke: var(--pd, #2e2a24);
+    stroke-width: 1.7; stroke-linecap: round;
+  }
+  svg.psvg .slit { stroke-width: 2.8; }
+  /* Staunton proportions, by drawn height: king a touch over queen (tallest),
+     rook/knight ~90% of queen, bishop ~83%, pawn ~68% (smallest). The glyph
+     font draws every piece the same height, so size is set per piece type;
+     the pawn/bishop SVG boxes below are scaled by the same factors in every
+     context (board, captured row, history, promotion picker). */
+  .piece.pt-k { font-size: 10.55cqw; }
+  .piece.pt-r, .piece.pt-n { font-size: 9.4cqw; }
+  .piece svg.psvg { filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
+  .piece svg.psvg-p { width: 7.25cqw; height: 7.25cqw; }
+  .piece svg.psvg-b { width: 7.75cqw; height: 7.75cqw; }
+  .captured .cap.cap-r, .captured .cap.cap-n { font-size: calc(var(--cap) * 0.92); }
+  .captured .cap svg.psvg-p { width: calc(var(--cap) * 0.68); height: calc(var(--cap) * 0.68); }
+  .captured .cap svg.psvg-b { width: calc(var(--cap) * 0.74); height: calc(var(--cap) * 0.74); }
+  .hist-move .picon-r, .hist-move .picon-n { font-size: .9em; }
+  .hist-move svg.psvg { display: inline-block; vertical-align: -3px; }
+  .hist-move svg.psvg-p { width: 13.5px; height: 13.5px; }
+  .hist-move svg.psvg-b { width: 14.4px; height: 14.4px; }
+  .hist-move .cap-x svg.psvg { vertical-align: -2px; }
+  .hist-move .cap-x svg.psvg-p { width: 10.6px; height: 10.6px; }
+  .hist-move .cap-x svg.psvg-b { width: 11.4px; height: 11.4px; }
+  .hist-move .promo svg.psvg-p { width: 11.3px; height: 11.3px; }
+  .hist-move .promo svg.psvg-b { width: 12.2px; height: 12.2px; }
+  .promo-btn.pt-r, .promo-btn.pt-n { font-size: 41px; }
+  .promo-btn svg.psvg-p { width: 32.5px; height: 32.5px; }
+  .promo-btn svg.psvg-b { width: 35px; height: 35px; }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: none; place-items: center;
+    background: rgba(20, 19, 17, .55);
+    border-radius: 8px; padding: 18px;
+  }
+  .overlay.show { display: grid; }
+  .card {
+    background: var(--panel); color: var(--ink);
+    border-radius: 14px; padding: 26px 24px 20px;
+    text-align: center; max-width: 94%; width: 340px;
+    box-shadow: var(--shadow);
+    animation: pop .25s cubic-bezier(.3,1.4,.5,1);
+  }
+  @keyframes pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .card .result-icon { font-size: 52px; line-height: 1; margin-bottom: 8px; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; }
+  .card h2 { margin: 0 0 6px; font-size: 27px; font-weight: 900; }
+  .card p { margin: 0 0 18px; color: var(--ink-soft); font-size: 15.5px; line-height: 1.45; }
+  .promo-row { display: flex; gap: 10px; justify-content: center; }
+  .promo-btn {
+    width: 68px; height: 68px; border-radius: 10px; border: 0;
+    background: var(--sq-light); font-size: 46px; line-height: 1; cursor: pointer;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+    display: grid; place-items: center;
+  }
+  .promo-btn:active { transform: scale(.94); }
+  .promo-btn.w { color: #fffef7; text-shadow: 0 0 2px #2e2a24, 1.5px 0 1px #2e2a24, -1.5px 0 1px #2e2a24, 0 1.5px 1px #2e2a24, 0 -1.5px 1px #2e2a24; --pf: #fffef7; --ps: #2e2a24; --pd: #2e2a24; }
+  .promo-btn.b { color: #211d19; --pf: #211d19; --ps: #211d19; --pd: #fff6e6; }
+
+  /* ---------- side panel ---------- */
+  .panel { background: var(--panel); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 11px; }
+  .panel[hidden] { display: none; }
+  .speech-row { display: flex; gap: 10px; align-items: flex-start; }
+  .speech-row .avatar { width: 38px; height: 38px; flex-basis: 38px; font-size: 17px; }
+  .speech {
+    position: relative; flex: 1;
+    background: #3d3a37; border-radius: 10px;
+    padding: 10px 13px; font-size: 15px; line-height: 1.42;
+    min-height: 42px; display: flex; align-items: center;
+    transition: opacity .22s ease;
+  }
+  .speech.fading { opacity: 0; }
+  .status { text-align: center; font-size: 16.5px; font-weight: 800; min-height: 23px; }
+  .status .thinking { color: var(--ink-soft); font-weight: 700; }
+  .status .dots::after { content: ""; animation: thinking 1.2s steps(4) infinite; }
+  @keyframes thinking { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  .seg-label { font-size: 12.5px; font-weight: 800; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .08em; margin-bottom: -5px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--panel2); border-radius: 9px; padding: 4px; gap: 4px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink-soft);
+    font: inherit; font-weight: 800; font-size: 15px;
+    border-radius: 6px; cursor: pointer; padding: 8px 4px;
+  }
+  .seg button.on { background: #4a4743; color: #fff; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .btn-row.three { grid-template-columns: 1fr 1fr 1fr; }
+  .btn {
+    font: inherit; font-weight: 800; font-size: 15px;
+    border-radius: 9px; cursor: pointer; border: 0;
+    background: #3d3a37; color: var(--ink);
+    padding: 11px 8px;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    box-shadow: 0 3px 0 #2a2825;
+  }
+  .btn[hidden] { display: none; }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2a2825; }
+  .btn:disabled { opacity: .42; cursor: default; transform: none; }
+  .btn.primary { background: var(--green); color: #fff; box-shadow: 0 4px 0 var(--green-dark); font-size: 17px; padding: 14px 8px; }
+  .btn.primary:active { box-shadow: 0 1px 0 var(--green-dark); }
+  .btn.danger.armed { background: #b3372f; color: #fff; box-shadow: 0 3px 0 #7e2620; }
+  .btn svg { width: 18px; height: 18px; flex: 0 0 18px; }
+  .hint-text { text-align: center; color: var(--ink-soft); font-size: 13.5px; margin: 0; line-height: 1.45; }
+
+  /* move history: piece icons only */
+  .history {
+    background: var(--panel2); border-radius: 9px; padding: 8px 10px;
+    max-height: 132px; overflow-y: auto;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+  }
+  .history:empty::before { content: "Moves will appear here"; font-family: inherit; color: var(--ink-soft); font-size: 13.5px; }
+  .hist-row { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; padding: 2px 0; }
+  .hist-row:nth-child(odd) { background: rgba(255,255,255,.03); border-radius: 5px; }
+  .hist-num { color: var(--ink-soft); font-size: 13px; font-weight: 700; text-align: center; font-family: -apple-system, "Segoe UI", sans-serif; }
+  .hist-move { font-size: 21px; line-height: 1.25; padding-left: 8px; border-radius: 5px; }
+  .hist-move.last { background: rgba(129,182,76,.28); }
+  .hist-move .cap-x { font-size: 14px; color: var(--ink-soft); vertical-align: 3px; }
+  .hist-move .promo { font-size: 17px; color: var(--green-hover); }
+  .hist-w { color: #fdfdf8; text-shadow: 0 0 2px #555; --pf: #fdfdf8; --ps: #555; --pd: #555; }
+  .hist-b { color: #a8a29a; --pf: #a8a29a; --ps: #171512; --pd: #262320; }
+
+  /* puzzle panel */
+  .puzzle-goal { text-align: center; }
+  .puzzle-goal .goal { font-size: 24px; font-weight: 900; line-height: 1.2; }
+  .puzzle-goal .to-move { font-size: 15.5px; color: var(--ink-soft); font-weight: 700; margin-top: 3px; }
+  .puzzle-goal .to-move .king-glyph { font-size: 21px; vertical-align: -3px; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; }
+  .king-glyph.w { color: #fdfdf8; text-shadow: 0 0 2px #555, 1px 1px 1px #555; }
+  .king-glyph.b { color: #211d19; text-shadow: 0 0 2px rgba(255,255,255,.8); }
+  .puzzle-meta { text-align: center; color: var(--ink-soft); font-size: 13.5px; font-weight: 700; }
+  .progress { height: 8px; background: var(--panel2); border-radius: 99px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width .4s ease; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center; }
+  .stat { background: var(--panel2); border-radius: 9px; padding: 8px 4px; }
+  .stat .v { font-size: 19px; font-weight: 900; }
+  .stat .l { font-size: 11.5px; color: var(--ink-soft); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+  .feedback {
+    display: none; text-align: center; font-weight: 800; font-size: 15.5px;
+    border-radius: 9px; padding: 11px 12px; line-height: 1.4;
+  }
+  .feedback.show { display: block; }
+  .feedback.good { background: rgba(129,182,76,.22); color: #b7dd8f; }
+  .feedback.bad { background: rgba(220,53,47,.18); color: #f0a49e; }
+  .feedback.info { background: rgba(66,135,245,.18); color: #a9c8f5; }
+
+  /* puzzle coach: Muse avatar + speech bubble at the top of the panel */
+  .coach-row { display: flex; gap: 10px; align-items: flex-start; }
+  .coach-row[hidden], .puzzle-goal[hidden] { display: none; }
+  .coach-avatar {
+    width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--green); color: #fff;
+    font-weight: 900; font-size: 19px;
+    box-shadow: 0 2px 0 var(--green-dark);
+  }
+  .coach-bubble {
+    position: relative; flex: 1; min-width: 0;
+    background: #f7f5ef; color: #262421;
+    border-radius: 12px; padding: 10px 14px 12px;
+  }
+  .coach-bubble::before {
+    content: ""; position: absolute; left: -7px; top: 15px;
+    width: 0; height: 0;
+    border-top: 6px solid transparent; border-bottom: 6px solid transparent;
+    border-right: 8px solid #f7f5ef;
+  }
+  .coach-to-move {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13.5px; font-weight: 800; color: #5c5852;
+  }
+  .coach-to-move .king-glyph { font-size: 20px; line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; }
+  .coach-line { margin-top: 3px; font-size: 15.5px; line-height: 1.45; font-weight: 600; }
+  .coach-toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: -3px;
+  }
+  .coach-toggle-row .coach-label {
+    font-size: 12.5px; font-weight: 800; color: var(--ink-soft);
+    text-transform: uppercase; letter-spacing: .08em;
+  }
+  .coach-toggle {
+    border: 0; cursor: pointer; font: inherit;
+    font-size: 13.5px; font-weight: 800;
+    min-height: 34px; padding: 6px 16px; border-radius: 99px;
+    background: var(--panel2); color: var(--ink-soft);
+  }
+  .coach-toggle.on { background: var(--green); color: #fff; box-shadow: 0 2px 0 var(--green-dark); }
+
+  /* ---------- learn mode ---------- */
+  main.learn-list .board-col { display: none; }
+  @media (min-width: 980px) {
+    main.learn-list .side-col {
+      grid-column: 1 / -1; width: min(680px, 100%);
+      justify-self: center; position: static;
+    }
+  }
+  .learn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .learn-head h2 { margin: 0; font-size: 23px; font-weight: 900; }
+  .learn-head .learn-count { color: var(--ink-soft); font-weight: 800; font-size: 14px; white-space: nowrap; }
+  .lesson-list { display: flex; flex-direction: column; gap: 8px; }
+  .lesson-row {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    min-height: 64px; text-align: left; cursor: pointer;
+    background: var(--panel2); color: var(--ink);
+    border: 0; border-radius: 11px; padding: 10px 12px;
+    font: inherit;
+  }
+  .lesson-row:active { transform: translateY(1px); }
+  .lesson-icon {
+    width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: #3d3a37; color: #fffef7;
+    font-size: 29px; line-height: 1;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+    text-shadow: 0 0 2px #2e2a24, 1px 0 1px #2e2a24, -1px 0 1px #2e2a24;
+    --pf: #fffef7; --ps: #2e2a24; --pd: #2e2a24;
+  }
+  .lesson-icon svg.psvg-p { width: 27px; height: 27px; }
+  .lesson-icon svg.psvg-b { width: 29px; height: 29px; }
+  .lesson-row.done .lesson-icon { background: var(--green); box-shadow: 0 2px 0 var(--green-dark); }
+  .lesson-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lesson-title { font-weight: 800; font-size: 16px; line-height: 1.25; }
+  .lesson-sub { color: var(--ink-soft); font-size: 13.5px; line-height: 1.35; }
+  .lesson-state {
+    flex: 0 0 auto; font-size: 13px; font-weight: 800; color: var(--ink-soft);
+    display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .lesson-row.done .lesson-state { color: #b7dd8f; }
+  .lesson-state .tick {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--green); color: #fff; font-size: 15px;
+  }
+  .learn-top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .learn-link {
+    border: 0; background: transparent; color: var(--ink-soft);
+    font: inherit; font-weight: 800; font-size: 14.5px;
+    cursor: pointer; padding: 8px 4px; min-height: 40px;
+  }
+  .learn-lesson-title { font-size: 21px; font-weight: 900; line-height: 1.2; margin: 0; }
+  .learn-step-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    color: var(--ink-soft); font-size: 13.5px; font-weight: 800;
+  }
+  .step-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .step-dots i {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #4a4743; display: block;
+  }
+  .step-dots i.done { background: var(--green); }
+  .step-dots i.now { background: #ffd23e; box-shadow: 0 0 0 2px rgba(255,210,62,.35); }
+  .learn-done { text-align: center; padding: 8px 2px 2px; }
+  .learn-done .done-tick {
+    width: 62px; height: 62px; margin: 2px auto 12px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--green); color: #fff; font-size: 34px; font-weight: 900;
+    box-shadow: 0 3px 0 var(--green-dark);
+  }
+  .learn-done h3 { margin: 0 0 7px; font-size: 23px; font-weight: 900; }
+  .learn-done p { margin: 0 0 16px; color: var(--ink-soft); line-height: 1.5; font-size: 15.5px; }
+  .learn-done .btn { width: 100%; }
+  .learn-done .btn + .btn { margin-top: 9px; }
+  @media (max-width: 560px) {
+    .mode-seg button { font-size: 13.5px; }
+    .icon-btn { padding: 0 11px; }
+    #soundLabel { display: none; }
+    .lesson-state { font-size: 12.5px; }
+  }
+
+  /* ---------- mobile coach-above layout (Puzzles + Learn lesson) ----------
+     On phones the coach bubble moves above the board, directly under the
+     mode tabs (the JS relocates the existing coach rows into #coachSlot
+     and adds .coach-above to <main>; desktop keeps the side panel).
+     The board stays full width — edge to edge, never shrunk to make room.
+     The space comes from dropping the player bars and the separate status
+     line in these modes (side-to-move and check live in the bubble),
+     compacting the brand row and tabs. The coach bubble always shows
+     its full text: it grows to fit, pushing the controls down, and
+     the board stays full width.
+     Controls sit in a slim bar under the board, pushed to the bottom of
+     the screen when there is spare height. */
+  .coach-slot { width: 100%; }
+  .coach-slot[hidden] { display: none; }
+  @media (max-width: 979px) {
+    main.coach-above {
+      /* full width; the height term only bites on very short screens
+         (landscape phones), where coach + board must still fit together */
+      --board: min(100vw, 616px,
+        calc(100dvh - 190px - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))));
+      min-height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      padding: 8px 0 10px;
+      gap: 6px;
+    }
+    main.coach-above .brand-row,
+    main.coach-above .top-row,
+    main.coach-above .coach-slot,
+    main.coach-above .side-col { width: min(616px, calc(100% - 24px)); }
+    main.coach-above .brand-row { height: 24px; }
+    main.coach-above .brand-mark { width: 24px; height: 24px; flex-basis: 24px; font-size: 17px; border-radius: 6px; }
+    main.coach-above .brand-row h1 { font-size: 18px; }
+    main.coach-above .brand-row h1 span { font-size: 12px; }
+    main.coach-above .top-row { gap: 6px; }
+    main.coach-above .mode-seg { padding: 3px; }
+    main.coach-above .mode-seg button { min-height: 36px; padding: 6px 2px; font-size: 13.5px; }
+    main.coach-above .icon-btn { min-height: 36px; padding: 0 10px; }
+
+    /* coach bubble: compact, auto-sized so text is never clipped */
+    main.coach-above .coach-row { gap: 8px; }
+    main.coach-above .coach-avatar { width: 34px; height: 34px; flex-basis: 34px; font-size: 16px; }
+    main.coach-above .coach-bubble { padding: 8px 11px 9px; border-radius: 11px; }
+    main.coach-above .coach-bubble::before { top: 12px; }
+    main.coach-above .coach-to-move { font-size: 12.5px; }
+    main.coach-above .coach-to-move .king-glyph { font-size: 17px; }
+    main.coach-above .coach-line {
+      margin-top: 2px; font-size: 14.5px; line-height: 1.4;
+      /* no height cap, no internal scroll: the bubble grows to fit the
+         whole line, so no text is ever sliced or hidden */
+    }
+    /* coach off: the plain goal label takes the bubble's place */
+    main.coach-above .coach-slot .puzzle-goal {
+      background: var(--panel); border-radius: 11px; padding: 9px 12px;
+    }
+    main.coach-above .coach-slot .puzzle-goal .goal { font-size: 20px; }
+    main.coach-above .coach-slot .puzzle-goal .to-move { font-size: 14px; margin-top: 1px; }
+
+    /* no player bars, no status line — the bubble carries that info */
+    main.coach-above .board-col { gap: 0; }
+    main.coach-above .bar,
+    main.coach-above .status { display: none; }
+    main.coach-above .board,
+    main.coach-above .overlay { border-radius: 0; }
+
+    /* slim control bar under the board, resting at the screen bottom */
+    main.coach-above .side-col { margin-top: auto; }
+    main.coach-above #puzzlePanel,
+    main.coach-above #learnPanel { background: transparent; padding: 4px 0 0; gap: 8px; }
+    main.coach-above #puzzlePanel { position: relative; }
+    main.coach-above #puzzleMeta {
+      order: 1; text-align: left; font-size: 12.5px;
+      min-height: 18px; padding-right: 122px;
+      display: flex; align-items: center;
+    }
+    main.coach-above #puzzlePanel .progress { order: 2; height: 6px; }
+    main.coach-above #puzzlePanel .stats { order: 3; gap: 6px; }
+    main.coach-above #puzzlePanel .stat {
+      padding: 3px 4px; display: flex; align-items: baseline;
+      justify-content: center; gap: 5px;
+    }
+    main.coach-above #puzzlePanel .stat .v { font-size: 15px; }
+    main.coach-above #puzzlePanel .stat .l { font-size: 10px; }
+    main.coach-above #nextPuzzleBtn { order: 4; }
+    main.coach-above #puzzlePanel .btn-row { order: 5; }
+    /* once solved, Next Puzzle is the action — Hint/Solution/Skip step aside */
+    main.coach-above #puzzlePanel:has(#nextPuzzleBtn:not([hidden])) .btn-row { display: none; }
+    main.coach-above #puzzleFeedback { order: 6; padding: 8px 10px; font-size: 14px; }
+    main.coach-above .coach-toggle-row {
+      order: 7; position: absolute; top: 2px; right: 0; margin: 0; gap: 6px;
+    }
+    main.coach-above .coach-toggle-row .coach-label { font-size: 11px; }
+    main.coach-above .coach-toggle { min-height: 28px; padding: 4px 12px; font-size: 12.5px; }
+    main.coach-above #puzzlePanel .hint-text { display: none; }
+
+    /* learn: Back/Next directly under the board, context below them */
+    main.coach-above #learnLessonView { display: flex; flex-direction: column; gap: 7px; }
+    main.coach-above #learnLessonView[hidden] { display: none; }
+    main.coach-above #learnShowBtn { order: 1; margin-top: 0 !important; }
+    main.coach-above #learnLessonView .btn-row { order: 2; margin-top: 0 !important; }
+    main.coach-above #learnLessonView .learn-step-meta { order: 3; margin: 0 !important; font-size: 12.5px; }
+    main.coach-above #learnLessonView .learn-lesson-title { order: 4; font-size: 16px; }
+    main.coach-above #learnLessonView .learn-top-row { order: 5; }
+    main.coach-above .learn-link { min-height: 32px; padding: 4px; font-size: 13px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .piece { transition: none; }
+    .card { animation: none; }
+    .wrong-x.show { animation: none; }
+    .btn.hint-pulse { animation: none; box-shadow: 0 3px 0 #2a2825, 0 0 0 3px var(--green); }
+  }
