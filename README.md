@@ -4,7 +4,7 @@
 
 A chess puzzles and learning app. No backend, no build step — pure HTML, CSS and JavaScript.
 
-**Live:** https://aniketkalkar.github.io/chess/
+**Live:** https://aniketkalkar.github.io/king-down/
 
 ## What's inside
 
