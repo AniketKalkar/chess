@@ -377,6 +377,7 @@ if (typeof document !== "undefined") (function () {
 
   var els = {};
   ["board", "boardWrap", "squares", "pieces", "status", "modeSeg", "soundBtn", "soundLabel",
+   "mateLayer", "mateBanner",
    "topAvatar", "topName", "topSide", "topCaptured",
    "bottomAvatar", "bottomName", "bottomSide", "bottomCaptured",
    "learnPanel", "puzzlePanel",
@@ -575,6 +576,7 @@ if (typeof document !== "undefined") (function () {
   var selected = -1, selectedMoves = [], pendingPromo = null;
   var pieceEls = {}, squareEls = [];
   var wrongSq = -1, correctSq = -1, hintFrom = -1, hintTo = -1;
+  var hoverSq = -1, mateTimers = [];
 
   /* ---------- persistence ---------- */
   function saveSound() {
@@ -779,6 +781,41 @@ if (typeof document !== "undefined") (function () {
     state.board.forEach(function (p) { if (p) v += p.c === color ? VALUE[p.t] : -VALUE[p.t]; });
     return v;
   }
+  function reducedMotion() {
+    return !!(window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  /* Glide time grows with distance, chess.com-style: a one-square step is
+     a quick settle, a queen sweep across the board takes a touch longer. */
+  function glideMs(from, to) {
+    if (reducedMotion()) return 0;
+    var d = Math.hypot(rowOf(to) - rowOf(from), colOf(to) - colOf(from));
+    return Math.round(Math.min(340, Math.max(165, 150 + d * 38)));
+  }
+  var glideToken = 0;
+  function setPieceTransition(el, ms) {
+    var token = ++glideToken;
+    el.dataset.glideToken = token;
+    el.style.transition = ms > 0 ?
+      "transform " + ms + "ms cubic-bezier(.25,.8,.3,1), opacity .18s ease" : "none";
+    setTimeout(function () {
+      if (+el.dataset.glideToken === token) {
+        el.style.transition = "";
+        el.classList.remove("settling");
+      }
+    }, ms + 60);
+  }
+  /* Before a move is applied, set the moving piece's glide duration.
+     A piece just dropped from a drag already has a short settle timed
+     from the drop point — leave that one alone. */
+  function primeGlide(stateBefore, m) {
+    var piece = stateBefore.board[m.from];
+    var el = piece ? pieceEls[piece.id] : null;
+    if (el) delete el.dataset.settleMs;
+    if (!el || el.classList.contains("settling") ||
+        el.classList.contains("dragging")) return;
+    setPieceTransition(el, glideMs(m.from, m.to));
+  }
 
   /* ---------- rendering ---------- */
   function displayPos(sq) {
@@ -803,7 +840,8 @@ if (typeof document !== "undefined") (function () {
       }
     }
   }
-  function renderSquares(hoverSq) {
+  function renderSquares(hover) {
+    hoverSq = hover;
     var state = activeState();
     var checkSq = -1;
     if (inCheck(state.board, state.turn)) checkSq = kingSq(state.board, state.turn);
@@ -825,7 +863,8 @@ if (typeof document !== "undefined") (function () {
       el.classList.toggle("last", !!state.lastMove && (state.lastMove.from === sq || state.lastMove.to === sq));
       el.classList.toggle("selected", sq === selected);
       el.classList.toggle("check", sq === checkSq);
-      el.classList.toggle("hover", sq === hoverSq);
+      el.classList.toggle("hover", sq === hover);
+      el.classList.toggle("hover-legal", sq === hover && !!dests[sq]);
       el.classList.toggle("wrong", sq === wrongSq);
       el.classList.toggle("correct", sq === correctSq);
       el.classList.toggle("hint-from", sq === hintFrom);
@@ -847,38 +886,83 @@ if (typeof document !== "undefined") (function () {
       }
     }
   }
+  /* Drag hover: touch only the two squares that change. Re-rendering all
+     64 squares on every pointermove was the main source of drag lag. */
+  function setHoverSq(sq) {
+    if (sq === hoverSq) return;
+    var legal = {};
+    selectedMoves.forEach(function (m) { legal[m.to] = true; });
+    if (hoverSq >= 0 && squareEls[hoverSq]) {
+      squareEls[hoverSq].classList.remove("hover", "hover-legal");
+    }
+    hoverSq = sq;
+    if (sq >= 0 && squareEls[sq]) {
+      squareEls[sq].classList.add("hover");
+      squareEls[sq].classList.toggle("hover-legal", !!legal[sq]);
+    }
+  }
   function renderPieces(noAnim) {
     var state = activeState();
     var seen = {};
+    els.board.classList.toggle("can-move", canMove());
     for (var sq = 0; sq < 64; sq++) {
       var p = state.board[sq];
       if (!p) continue;
       seen[p.id] = true;
       var el = pieceEls[p.id];
-      if (!el) {
+      var isNew = !el;
+      if (isNew) {
         el = document.createElement("div");
+        var inner = document.createElement("span");
+        inner.className = "piece-inner";
+        el.appendChild(inner);
         pieceEls[p.id] = el;
         els.pieces.appendChild(el);
         el.classList.add("no-anim");
       }
       var mine = canMove() && p.c === userColor();
+      var keep = ["dragging", "settling", "mated", "wrong-anim", "promo-pop"]
+        .filter(function (c) { return el.classList.contains(c); })
+        .map(function (c) { return " " + c; }).join("");
       el.className = "piece pt-" + p.t + " " + p.c + (mine ? " mine" : "") +
-        (noAnim || el.classList.contains("no-anim") ? " no-anim" : "") +
-        (el.classList.contains("dragging") ? " dragging" : "");
+        (sq === selected ? " selected-piece" : "") +
+        (noAnim || el.classList.contains("no-anim") ? " no-anim" : "") + keep;
       var pieceKey = p.t + p.c;
       if (el.dataset.key !== pieceKey) {
+        var promoted = !isNew && !!el.dataset.key;
         el.dataset.key = pieceKey;
-        setPieceContent(el, p.t);
+        setPieceContent(el.firstChild, p.t);
+        if (promoted && !noAnim && !reducedMotion()) {
+          el.classList.add("promo-pop");
+          setTimeout(function () { el.classList.remove("promo-pop"); }, 340);
+        }
       }
       el.setAttribute("aria-hidden", "true");
       if (!el.classList.contains("dragging")) {
         var pos = displayPos(sq);
-        el.style.transform = "translate(" + pos.c * 100 + "%, " + pos.r * 100 + "%)";
-        el.style.zIndex = sq === (state.lastMove && state.lastMove.to) ? 4 : 2;
+        el.style.transform = "translate3d(" + pos.c * 100 + "%, " + pos.r * 100 + "%, 0)";
+        el.style.zIndex = el.classList.contains("settling") ? 6 :
+          el.classList.contains("mated") || sq === selected ? 5 :
+          sq === (state.lastMove && state.lastMove.to) ? 4 : 2;
       }
     }
     Object.keys(pieceEls).forEach(function (id) {
-      if (!seen[id]) { els.pieces.removeChild(pieceEls[id]); delete pieceEls[id]; }
+      if (seen[id]) return;
+      var gone = pieceEls[id];
+      delete pieceEls[id];
+      if (noAnim || reducedMotion() || !gone.parentNode) {
+        if (gone.parentNode) gone.parentNode.removeChild(gone);
+        return;
+      }
+      /* Captured: shrink and fade under the arriving piece instead of
+         vanishing the instant the capture is played. Board resets clear
+         pieceEls first, so a disappearing piece here is a capture. */
+      gone.classList.remove("dragging", "settling", "selected-piece", "no-anim");
+      gone.classList.add("captured-ghost");
+      gone.style.zIndex = 1;
+      setTimeout(function () {
+        if (gone.parentNode) gone.parentNode.removeChild(gone);
+      }, 240);
     });
     if (noAnim) {
       requestAnimationFrame(function () {
@@ -889,6 +973,112 @@ if (typeof document !== "undefined") (function () {
         if (!pieceEls[id].classList.contains("dragging")) pieceEls[id].classList.remove("no-anim");
       });
     }
+  }
+
+  /* ---------- checkmate celebration ----------
+     The mated king tips over, badges mark the mating piece (green tick,
+     chess.com-style) and the mated king (red), a Checkmate pill pops at
+     the top of the board and a short confetti burst fires from the king.
+     The layer never takes pointer events, so Next stays tappable and
+     tapping it clears everything via resetBoardView. */
+  function clearMateFx() {
+    mateTimers.forEach(function (t) { clearTimeout(t); });
+    mateTimers = [];
+    if (els.mateLayer) {
+      Array.prototype.slice.call(
+        els.mateLayer.querySelectorAll(".mate-badge, .confetti-bit")
+      ).forEach(function (n) { n.parentNode.removeChild(n); });
+    }
+    if (els.mateBanner) els.mateBanner.className = "mate-banner";
+    Array.prototype.forEach.call(
+      els.pieces.querySelectorAll(".piece.mated"),
+      function (n) { n.classList.remove("mated"); n.style.removeProperty("--tip"); });
+  }
+  function mateBadge(sq, kind, glyph, delayMs) {
+    var pos = displayPos(sq);
+    var b = document.createElement("div");
+    b.className = "mate-badge " + kind;
+    b.textContent = glyph;
+    b.style.left = (pos.c * 12.5 + 6.6) + "%";
+    b.style.top = (pos.r * 12.5 + 0.6) + "%";
+    b.style.animationDelay = delayMs + "ms";
+    els.mateLayer.appendChild(b);
+  }
+  function confettiBurst(sq) {
+    if (reducedMotion() || !els.mateLayer) return;
+    var pos = displayPos(sq);
+    var width = els.board.getBoundingClientRect().width || 360;
+    var colors = ["#7dd3fc", "#4a80b4", "#ffd23e", "#7bc47f", "#ffffff"];
+    for (var i = 0; i < 36; i++) {
+      var bit = document.createElement("div");
+      bit.className = "confetti-bit";
+      var size = 5 + Math.random() * 5;
+      bit.style.width = size + "px";
+      bit.style.height = (Math.random() < 0.4 ? size : size * 0.55) + "px";
+      bit.style.borderRadius = Math.random() < 0.4 ? "50%" : "2px";
+      bit.style.background = colors[i % colors.length];
+      bit.style.left = ((pos.c + 0.5) * 12.5) + "%";
+      bit.style.top = ((pos.r + 0.5) * 12.5) + "%";
+      els.mateLayer.appendChild(bit);
+      var dx = (Math.random() - 0.5) * width * 0.62;
+      var up = -(0.1 + Math.random() * 0.3) * width;
+      var fall = up + (0.32 + Math.random() * 0.25) * width;
+      var spin = (Math.random() - 0.5) * 720;
+      var dur = 780 + Math.random() * 420;
+      if (bit.animate) {
+        var anim = bit.animate([
+          { transform: "translate(-50%, -50%) rotate(0deg)", opacity: 1 },
+          { transform: "translate(calc(-50% + " + dx * 0.75 + "px), calc(-50% + " +
+              up + "px)) rotate(" + spin * 0.6 + "deg)", opacity: 1, offset: 0.45 },
+          { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " +
+              fall + "px)) rotate(" + spin + "deg)", opacity: 0 }
+        ], { duration: dur, easing: "cubic-bezier(.15,.75,.4,1)" });
+        anim.onfinish = (function (n) {
+          return function () { if (n.parentNode) n.parentNode.removeChild(n); };
+        })(bit);
+      } else {
+        setTimeout((function (n) {
+          return function () { if (n.parentNode) n.parentNode.removeChild(n); };
+        })(bit), dur);
+      }
+    }
+  }
+  function celebrateCheckmate(state, opts) {
+    opts = opts || {};
+    var result = gameResult(state);
+    if (!result || result.type !== "checkmate") return false;
+    var delay = reducedMotion() ? 0 : (opts.delay || 0);
+    function run() {
+      if (opts.guard && !opts.guard()) return;
+      clearMateFx();
+      var kingSqNow = kingSq(state.board, state.turn);
+      var king = state.board[kingSqNow];
+      var kingEl = king ? pieceEls[king.id] : null;
+      var kingPos = displayPos(kingSqNow);
+      var tip = -72;
+      if (state.lastMove) {
+        var matePos = displayPos(state.lastMove.to);
+        tip = matePos.c > kingPos.c ? -72 :
+          matePos.c < kingPos.c ? 72 : (kingPos.c >= 4 ? -72 : 72);
+      } else if (kingPos.c < 4) tip = 72;
+      if (kingEl) {
+        kingEl.style.setProperty("--tip", tip + "deg");
+        kingEl.classList.add("mated");
+        kingEl.style.zIndex = 5;
+      }
+      if (state.lastMove) mateBadge(state.lastMove.to, "good", "\u2713", 40);
+      mateBadge(kingSqNow, "mated", GLYPH.k, 200);
+      if (opts.banner !== false && els.mateBanner) {
+        els.mateBanner.classList.add("show");
+        mateTimers.push(setTimeout(function () {
+          els.mateBanner.classList.add("fade");
+        }, 1750));
+      }
+      if (opts.confetti !== false) confettiBurst(kingSqNow);
+    }
+    if (delay > 0) mateTimers.push(setTimeout(run, delay));
+    else run();
+    return true;
   }
   /* Captured row convention (chess.com): beside a player's name go the
      pieces THAT player captured, drawn in the opponent's colour — black
@@ -959,7 +1149,7 @@ if (typeof document !== "undefined") (function () {
       else if (learn.solvedStep) html = "Well done — tap Next";
       else if (currentStep().task) html = "Your move — aim for the star";
       else html = "Tap Next when you are ready";
-    } else if (pz.solvedNow) html = "Puzzle solved";
+    } else if (pz.solvedNow) html = "Checkmate — puzzle solved";
     else if (pz.solutionShown) html = "Solution shown";
     else if (pz.wrongAnimating) html = "Not quite — try again";
     else if (pz.locked) html = '<span class="thinking">Opponent replies<span class="dots"></span></span>';
@@ -1023,16 +1213,31 @@ if (typeof document !== "undefined") (function () {
   }
   function resetBoardView() {
     clearSelection();
+    clearMateFx();
+    hoverSq = -1;
+    els.board.classList.remove("dragging-now");
     wrongSq = correctSq = hintFrom = hintTo = -1;
     els.wrongX.classList.remove("show");
     pieceEls = {};
     els.pieces.innerHTML = "";
     buildSquares();
   }
-  function clearSelection() { selected = -1; selectedMoves = []; }
+  function clearSelection() {
+    selected = -1; selectedMoves = [];
+    Array.prototype.forEach.call(
+      els.pieces.querySelectorAll(".piece.selected-piece"),
+      function (n) { n.classList.remove("selected-piece"); });
+  }
   function select(sq) {
     var state = activeState();
     selected = sq;
+    Array.prototype.forEach.call(
+      els.pieces.querySelectorAll(".piece.selected-piece"),
+      function (n) { n.classList.remove("selected-piece"); });
+    var selPiece = state.board[sq];
+    if (selPiece && pieceEls[selPiece.id]) {
+      pieceEls[selPiece.id].classList.add("selected-piece");
+    }
     var moves = legalMoves(state, state.turn).filter(function (m) { return m.from === sq; });
     var byTo = {};
     moves.forEach(function (m) { if (!byTo[m.to]) byTo[m.to] = m; });
@@ -1079,7 +1284,7 @@ if (typeof document !== "undefined") (function () {
     /* The bubble label carries what the status line used to say under the
        board, so on mobile (where that line is dropped) nothing is lost. */
     var label;
-    if (pz.solvedNow) label = "Puzzle solved";
+    if (pz.solvedNow) label = "Checkmate! Puzzle solved";
     else if (pz.solutionShown) label = "Solution shown";
     else if (pz.wrongAnimating) label = "Not quite — try again";
     else if (pz.locked) label = "Opponent replies\u2026";
@@ -1133,6 +1338,7 @@ if (typeof document !== "undefined") (function () {
     return pz.ply < p.line.length ? p.line[pz.ply] : null;
   }
   function applyPuzzleMove(m) {
+    primeGlide(pz.state, m);
     pz.state = applyMove(pz.state, m);
     clearSelection();
     hintFrom = hintTo = -1;
@@ -1178,9 +1384,11 @@ if (typeof document !== "undefined") (function () {
     var el = piece ? pieceEls[piece.id] : null;
     var reduced = window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var arriveMs = reduced ? 30 : 190;
+    var dropMs = el && el.dataset.settleMs ? +el.dataset.settleMs : 0;
+    if (el) delete el.dataset.settleMs;
+    var arriveMs = reduced ? 30 : dropMs || glideMs(m.from, m.to);
     var pauseMs = reduced ? 320 : 380;
-    var returnMs = reduced ? 30 : 260;
+    var returnMs = reduced ? 30 : Math.max(240, glideMs(m.to, m.from));
 
     pz.locked = true;
     pz.wrongAnimating = true;
@@ -1195,14 +1403,14 @@ if (typeof document !== "undefined") (function () {
     els.wrongX.style.left = dest.c * 12.5 + "%";
     els.wrongX.style.top = dest.r * 12.5 + "%";
     if (el) {
-      el.classList.remove("no-anim", "dragging");
+      el.classList.remove("no-anim", "dragging", "settling", "selected-piece");
       el.classList.add("wrong-anim");
       el.style.zIndex = 6;
-      el.style.transition = "transform " + arriveMs + "ms cubic-bezier(.3,.8,.35,1)";
+      el.style.transition = "transform " + arriveMs + "ms cubic-bezier(.25,.8,.3,1)";
       // next frame so the transition picks up from wherever the piece is
       // (its home square for a tap, the drop point for a drag)
       requestAnimationFrame(function () {
-        el.style.transform = "translate(" + dest.c * 100 + "%, " + dest.r * 100 + "%)";
+        el.style.transform = "translate3d(" + dest.c * 100 + "%, " + dest.r * 100 + "%, 0)";
       });
     }
     function stillHere() { return mode === "puzzle" && pz.currentId === puzzleId; }
@@ -1214,8 +1422,8 @@ if (typeof document !== "undefined") (function () {
     setTimeout(function () { // glide home
       els.wrongX.classList.remove("show");
       if (!stillHere() || !el) return;
-      el.style.transition = "transform " + returnMs + "ms cubic-bezier(.3,.8,.35,1)";
-      el.style.transform = "translate(" + home.c * 100 + "%, " + home.r * 100 + "%)";
+      el.style.transition = "transform " + returnMs + "ms cubic-bezier(.25,.8,.3,1)";
+      el.style.transform = "translate3d(" + home.c * 100 + "%, " + home.r * 100 + "%, 0)";
     }, arriveMs + pauseMs);
     setTimeout(function () { // home: hand control back, piece still selected
       pz.locked = false;
@@ -1223,7 +1431,7 @@ if (typeof document !== "undefined") (function () {
       wrongSq = -1;
       els.wrongX.classList.remove("show");
       if (el) {
-        el.classList.remove("wrong-anim");
+        el.classList.remove("wrong-anim", "settling");
         el.style.transition = "";
       }
       if (!stillHere()) return;
@@ -1253,12 +1461,21 @@ if (typeof document !== "undefined") (function () {
     if (!firstTime) delta = Math.min(delta, 4);
     pz.rating += delta;
     setTimeout(function () { playSound("solved"); }, 180);
-    setFeedback("good", "Solved — " + p.motif + "! +" + delta + " rating.");
-    setCoach(coachExplanation(p, false));
+    setFeedback("good", "Checkmate! Solved — " + p.motif + "! +" + delta + " rating.");
+    setCoach("Checkmate! " + coachExplanation(p, false));
     els.nextPuzzleBtn.hidden = false;
     els.nextPuzzleBtn.textContent = solvedCount() >= PUZZLES.length ? "Keep Practising" : "Next Puzzle";
     savePuzzles();
     renderAll(false);
+    /* Let the mating piece land, then the king tips — in time with the
+       solved chime. Next is already live; tapping it clears the show. */
+    var solvedId = p.id;
+    celebrateCheckmate(pz.state, {
+      delay: 230,
+      guard: function () {
+        return mode === "puzzle" && pz.currentId === solvedId && pz.solvedNow;
+      }
+    });
   }
 
   /* Find a forced-mate line for the puzzle colour from a position where
@@ -1517,6 +1734,9 @@ if (typeof document !== "undefined") (function () {
     }
     resetBoardView();
     renderAll(true);
+    /* A step that opens on a finished mate shows the tipped king and
+       badge straight away, without the confetti. */
+    celebrateCheckmate(learn.state, { confetti: false, banner: false, delay: 60 });
   }
   function openLesson(idx, restart) {
     learn.lessonIdx = idx;
@@ -1551,6 +1771,7 @@ if (typeof document !== "undefined") (function () {
   }
   function applyLearnCorrect(m, shown) {
     var step = currentStep();
+    primeGlide(learn.state, m);
     learn.state = applyMove(learn.state, m);
     learn.solvedStep = true;
     learn.locked = false;
@@ -1569,6 +1790,17 @@ if (typeof document !== "undefined") (function () {
       saveLearn();
     }
     renderAll(false);
+    var lessonIdx = learn.lessonIdx, stepIdx = learn.stepIdx;
+    if (celebrateCheckmate(learn.state, {
+      delay: 230,
+      guard: function () {
+        return mode === "learn" && learn.view === "lesson" &&
+          learn.lessonIdx === lessonIdx && learn.stepIdx === stepIdx &&
+          learn.solvedStep;
+      }
+    })) {
+      setTimeout(function () { playSound("solved"); }, 300);
+    }
   }
   function learnCorrection() {
     var step = currentStep();
@@ -1591,9 +1823,11 @@ if (typeof document !== "undefined") (function () {
     var el = piece ? pieceEls[piece.id] : null;
     var reduced = window.matchMedia &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var arriveMs = reduced ? 30 : 190;
+    var dropMs = el && el.dataset.settleMs ? +el.dataset.settleMs : 0;
+    if (el) delete el.dataset.settleMs;
+    var arriveMs = reduced ? 30 : dropMs || glideMs(m.from, m.to);
     var pauseMs = reduced ? 320 : 380;
-    var returnMs = reduced ? 30 : 260;
+    var returnMs = reduced ? 30 : Math.max(240, glideMs(m.to, m.from));
     learn.locked = true;
     clearSelection();
     wrongSq = m.to;
@@ -1604,12 +1838,12 @@ if (typeof document !== "undefined") (function () {
     els.wrongX.style.left = dest.c * 12.5 + "%";
     els.wrongX.style.top = dest.r * 12.5 + "%";
     if (el) {
-      el.classList.remove("no-anim", "dragging");
+      el.classList.remove("no-anim", "dragging", "settling", "selected-piece");
       el.classList.add("wrong-anim");
       el.style.zIndex = 6;
-      el.style.transition = "transform " + arriveMs + "ms cubic-bezier(.3,.8,.35,1)";
+      el.style.transition = "transform " + arriveMs + "ms cubic-bezier(.25,.8,.3,1)";
       requestAnimationFrame(function () {
-        el.style.transform = "translate(" + dest.c * 100 + "%, " + dest.r * 100 + "%)";
+        el.style.transform = "translate3d(" + dest.c * 100 + "%, " + dest.r * 100 + "%, 0)";
       });
     }
     function stillHere() {
@@ -1624,15 +1858,15 @@ if (typeof document !== "undefined") (function () {
     setTimeout(function () {
       els.wrongX.classList.remove("show");
       if (!stillHere() || !el) return;
-      el.style.transition = "transform " + returnMs + "ms cubic-bezier(.3,.8,.35,1)";
-      el.style.transform = "translate(" + home.c * 100 + "%, " + home.r * 100 + "%)";
+      el.style.transition = "transform " + returnMs + "ms cubic-bezier(.25,.8,.3,1)";
+      el.style.transform = "translate3d(" + home.c * 100 + "%, " + home.r * 100 + "%, 0)";
     }, arriveMs + pauseMs);
     setTimeout(function () {
       learn.locked = false;
       wrongSq = -1;
       els.wrongX.classList.remove("show");
       if (el) {
-        el.classList.remove("wrong-anim");
+        el.classList.remove("wrong-anim", "settling");
         el.style.transition = "";
       }
       if (!stillHere()) return;
@@ -1646,10 +1880,15 @@ if (typeof document !== "undefined") (function () {
     if (moveUCI(m) === step.task.move) {
       applyLearnCorrect(m, false);
     } else if (m.promotion) {
-      // Right square, wrong piece choice: no glide, just the correction,
-      // and the pawn stays selected so they can choose again.
+      // Right square, wrong piece choice: the pawn glides back home and
+      // stays selected so they can choose again.
       learnCorrection();
-      renderSquares(-1);
+      var pawnPiece = learn.state.board[m.from];
+      if (pawnPiece && pieceEls[pawnPiece.id]) {
+        delete pieceEls[pawnPiece.id].dataset.settleMs;
+      }
+      select(m.from);
+      renderAll(false);
     } else {
       learnWrongMove(m);
     }
@@ -1695,6 +1934,20 @@ if (typeof document !== "undefined") (function () {
     });
     if (!moves.length) return false;
     if (moves[0].promotion) {
+      /* The pawn glides onto the promotion square while the picker is
+         up, instead of waiting at home (tap) or under the finger (drag). */
+      var pawn = state.board[from];
+      var pawnEl = pawn ? pieceEls[pawn.id] : null;
+      if (pawnEl && !pawnEl.classList.contains("settling")) {
+        var ms = glideMs(from, to);
+        pawnEl.dataset.settleMs = ms;
+        setPieceTransition(pawnEl, ms);
+        var dest = displayPos(to);
+        pawnEl.style.transform =
+          "translate3d(" + dest.c * 100 + "%, " + dest.r * 100 + "%, 0)";
+        pawnEl.style.zIndex = 6;
+      }
+      clearSelection();
       askPromotion(moves, state.turn, submitMove);
       renderSquares(-1);
       return true;
@@ -1702,8 +1955,8 @@ if (typeof document !== "undefined") (function () {
     submitMove(moves[0]);
     return true;
   }
-  function squareAt(clientX, clientY) {
-    var rect = els.board.getBoundingClientRect();
+  function squareAt(clientX, clientY, rect) {
+    rect = rect || els.board.getBoundingClientRect();
     var dc = Math.floor((clientX - rect.left) / rect.width * 8);
     var dr = Math.floor((clientY - rect.top) / rect.height * 8);
     if (dc < 0 || dc > 7 || dr < 0 || dr > 7) return -1;
@@ -1711,16 +1964,27 @@ if (typeof document !== "undefined") (function () {
     var c = orientation() === "b" ? 7 - dc : dc;
     return r * 8 + c;
   }
+  /* Tap + drag entry. Dragging keeps the exact grab offset (the piece
+     never jumps to centre itself on the finger), updates through
+     requestAnimationFrame with the board rect cached at press time, and
+     only repaints the hover square when it changes — no layout reads or
+     64-square re-renders per pointermove, so the piece tracks 1:1. */
   var press = null;
   els.board.addEventListener("pointerdown", function (e) {
-    if (!canMove()) return;
+    if (press || !canMove()) return;
+    if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
-    var sq = squareAt(e.clientX, e.clientY);
+    var rect = els.board.getBoundingClientRect();
+    var sq = squareAt(e.clientX, e.clientY, rect);
     if (sq < 0) return;
     var state = activeState();
     var piece = state.board[sq];
-    press = { sq: sq, x: e.clientX, y: e.clientY, dragging: false, pieceEl: null,
-              wasSelected: sq === selected, pendingDest: -1, from: selected };
+    var size = rect.width / 8;
+    press = { id: e.pointerId, sq: sq, x: e.clientX, y: e.clientY,
+              lastX: e.clientX, lastY: e.clientY, dragging: false,
+              pieceEl: null, wasSelected: sq === selected, pendingDest: -1,
+              from: selected, canDrag: false, moved: false, raf: 0,
+              rect: rect, size: size, grabDX: size / 2, grabDY: size / 2 };
     if (mode === "learn") {
       var tsq = learnTaskSquares();
       if (piece && piece.c === "w" && tsq && sq !== tsq.from) {
@@ -1749,47 +2013,100 @@ if (typeof document !== "undefined") (function () {
     if (piece && piece.c === userColor()) {
       if (sq !== selected) { select(sq); playSound("select"); }
       press.from = sq;
+      press.canDrag = true;
+      var pos = displayPos(sq);
+      press.grabDX = e.clientX - (rect.left + pos.c * size);
+      press.grabDY = e.clientY - (rect.top + pos.r * size);
     } else if (selected >= 0 && selectedMoves.some(function (m) { return m.to === sq; })) {
       press.pendingDest = sq;
     } else {
       clearSelection(); renderSquares(-1);
       press = null;
+      return;
     }
     try { els.board.setPointerCapture(e.pointerId); } catch (err) {}
   });
+  function dragTransform(p, clientX, clientY) {
+    var max = p.rect.width - p.size * 0.35, min = -p.size * 0.65;
+    var x = Math.max(min, Math.min(max, clientX - p.rect.left - p.grabDX));
+    var y = Math.max(min, Math.min(max, clientY - p.rect.top - p.grabDY));
+    return "translate3d(" + x + "px, " + y + "px, 0)";
+  }
   els.board.addEventListener("pointermove", function (e) {
-    if (!press || !canMove()) return;
-    var dx = e.clientX - press.x, dy = e.clientY - press.y;
-    var state = activeState();
-    var piece = state.board[press.from];
-    if (!piece || piece.c !== userColor()) return;
-    if (!press.dragging && Math.hypot(dx, dy) > 9) {
-      press.dragging = true;
-      press.pieceEl = pieceEls[piece.id];
-      if (press.pieceEl) press.pieceEl.classList.add("dragging");
+    if (!press || e.pointerId !== press.id || !canMove()) return;
+    var ev = e;
+    if (e.getCoalescedEvents) {
+      var coalesced = e.getCoalescedEvents();
+      if (coalesced.length) ev = coalesced[coalesced.length - 1];
     }
-    if (press.dragging && press.pieceEl) {
-      var rect = els.board.getBoundingClientRect();
-      var size = rect.width / 8;
-      press.pieceEl.style.transform =
-        "translate(" + (e.clientX - rect.left - size / 2) + "px, " +
-                        (e.clientY - rect.top - size / 2) + "px) scale(1.12)";
-      renderSquares(squareAt(e.clientX, e.clientY));
-    }
-  });
-  function endPress(e, cancelled) {
-    if (!press) return;
-    var p = press; press = null;
-    if (p.pieceEl) p.pieceEl.classList.remove("dragging");
-    if (!canMove() || cancelled) { renderAll(false); return; }
-    if (p.dragging) {
-      var drop = squareAt(e.clientX, e.clientY);
-      if (drop >= 0 && drop !== p.from && tryUserMove(p.from, drop)) return;
-      if (mode === "learn" && drop >= 0 && drop !== p.from) learnCorrection();
-      renderAll(false);
+    press.lastX = ev.clientX; press.lastY = ev.clientY;
+    var dx = ev.clientX - press.x, dy = ev.clientY - press.y;
+    if (press.pendingDest >= 0) {
+      if (Math.hypot(dx, dy) > 14) press.moved = true;
       return;
     }
-    if (p.pendingDest >= 0) { tryUserMove(p.from, p.pendingDest); return; }
+    if (!press.canDrag) return;
+    if (!press.dragging) {
+      if (Math.hypot(dx, dy) <= 5) return;
+      var piece = activeState().board[press.from];
+      if (!piece || piece.c !== userColor()) return;
+      press.dragging = true;
+      press.pieceEl = pieceEls[piece.id] || null;
+      if (press.pieceEl) {
+        press.pieceEl.classList.remove("no-anim", "settling");
+        press.pieceEl.classList.add("dragging");
+        press.pieceEl.style.transition = "none";
+        press.pieceEl.style.zIndex = 6;
+      }
+      els.board.classList.add("dragging-now");
+    }
+    if (press.raf) return;
+    var p = press;
+    press.raf = requestAnimationFrame(function () {
+      p.raf = 0;
+      if (press !== p || !p.dragging || !p.pieceEl) return;
+      p.pieceEl.style.transform = dragTransform(p, p.lastX, p.lastY);
+      setHoverSq(squareAt(p.lastX, p.lastY, p.rect));
+    });
+  });
+  function endPress(e, cancelled) {
+    if (!press || (e.pointerId !== undefined && e.pointerId !== press.id)) return;
+    var p = press; press = null;
+    if (p.raf) cancelAnimationFrame(p.raf);
+    els.board.classList.remove("dragging-now");
+    if (p.dragging && p.pieceEl) {
+      /* Snap cleanly to the square centre: time the settle from how far
+         the piece centre is from where it is going. */
+      var drop = cancelled ? -1 : squareAt(e.clientX, e.clientY, p.rect);
+      var legal = drop >= 0 && drop !== p.from &&
+        selectedMoves.some(function (m) { return m.to === drop; });
+      var target = legal ? drop : p.from;
+      var tPos = displayPos(target);
+      var centreX = e.clientX - p.grabDX + p.size / 2;
+      var centreY = e.clientY - p.grabDY + p.size / 2;
+      var distSq = Math.hypot(
+        centreX - (p.rect.left + (tPos.c + 0.5) * p.size),
+        centreY - (p.rect.top + (tPos.r + 0.5) * p.size)) / p.size;
+      var settleMs = reducedMotion() ? 0 :
+        Math.round(Math.max(85, Math.min(215, 85 + distSq * 95)));
+      p.pieceEl.style.transform = dragTransform(p, e.clientX, e.clientY);
+      p.pieceEl.classList.remove("dragging");
+      p.pieceEl.classList.add("settling");
+      p.pieceEl.dataset.settleMs = settleMs;
+      setPieceTransition(p.pieceEl, settleMs);
+      setHoverSq(-1);
+      if (!cancelled && canMove() && legal && tryUserMove(p.from, drop)) return;
+      if (!cancelled && mode === "learn" && drop >= 0 && drop !== p.from &&
+          canMove()) learnCorrection();
+      delete p.pieceEl.dataset.settleMs;
+      renderAll(false); // glides home, still selected with dots up
+      return;
+    }
+    if (!canMove() || cancelled) { renderAll(false); return; }
+    if (p.pendingDest >= 0) {
+      if (!p.moved) tryUserMove(p.from, p.pendingDest);
+      return;
+    }
     if (p.wasSelected && p.sq === selected) { clearSelection(); renderSquares(-1); }
   }
   els.board.addEventListener("pointerup", function (e) { endPress(e, false); });
@@ -1884,10 +2201,14 @@ if (typeof document !== "undefined") (function () {
       if (!m) { pz.locked = false; return; }
       var after = applyMove(pz.state, m);
       playSound(moveSound(m, after));
+      primeGlide(pz.state, m);
       pz.state = after;
       step++;
       pz.ply = step;
       renderAll(false);
+      if (step >= p.line.length) {
+        celebrateCheckmate(pz.state, { confetti: false, delay: 240 });
+      }
       setTimeout(playStep, 750);
     }
     setTimeout(playStep, 450);
