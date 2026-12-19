@@ -169,6 +169,26 @@
   </div>
 </main>
 
+<!-- Puzzle-done sheet: slides up after the checkmate celebration (or the
+     solution playback) so View board / Next puzzle are always on screen,
+     no scrolling to the panel button needed. -->
+<div class="done-sheet" id="doneSheet" role="dialog" aria-modal="false"
+     aria-labelledby="doneSheetTitle" aria-hidden="true">
+  <div class="done-sheet-inner">
+    <div class="done-sheet-head">
+      <span class="done-sheet-check" id="doneSheetIcon" aria-hidden="true">&#10003;</span>
+      <div class="done-sheet-text">
+        <div class="done-sheet-title" id="doneSheetTitle" aria-live="polite">Checkmate! Puzzle solved</div>
+        <div class="done-sheet-sub" id="doneSheetSub"></div>
+      </div>
+    </div>
+    <div class="done-sheet-actions">
+      <button class="btn" id="doneViewBtn" type="button">View board</button>
+      <button class="btn primary" id="doneNextBtn" type="button">Next puzzle</button>
+    </div>
+  </div>
+</div>
+
 <script src="pieces.js"></script>
 <script src="engine.js"></script>
 <script src="puzzles.js"></script>

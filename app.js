@@ -391,6 +391,8 @@ if (typeof document !== "undefined") (function () {
    "coachRow", "coachToMove", "coachLine", "coachToggleBtn",
    "statSolved", "puzzleFeedback", "nextPuzzleBtn", "hintBtn", "solutionBtn", "skipBtn", "diffSeg", "tierCounts",
    "streakBar", "streakLabel", "streakBest", "streakTrack", "streakFill",
+   "doneSheet", "doneSheetIcon", "doneSheetTitle", "doneSheetSub",
+   "doneViewBtn", "doneNextBtn",
    "promoOverlay", "promoRow"]
    .forEach(function (id) { els[id] = document.getElementById(id); });
 
@@ -406,7 +408,8 @@ if (typeof document !== "undefined") (function () {
     hintLevel: 0, solvedNow: false, solutionShown: false,
     locked: false, penalty: 0, startMaterial: 0, lineOverride: null, recentGoals: [],
     wrongOnMove: 0, autoHint: false, wrongAnimating: false,
-    coachOn: true, coachText: "", difficulty: "mixed"
+    coachOn: true, coachText: "", difficulty: "mixed",
+    doneDismissed: false, doneInfo: null
   };
 
   /* ---------- puzzle coach ----------
@@ -578,7 +581,7 @@ if (typeof document !== "undefined") (function () {
   var selected = -1, selectedMoves = [], pendingPromo = null;
   var pieceEls = {}, squareEls = [];
   var wrongSq = -1, correctSq = -1, hintFrom = -1, hintTo = -1;
-  var hoverSq = -1, mateTimers = [];
+  var hoverSq = -1, mateTimers = [], doneSheetTimer = null;
 
   /* ---------- persistence ---------- */
   function saveSound() {
@@ -1089,6 +1092,39 @@ if (typeof document !== "undefined") (function () {
     else run();
     return true;
   }
+
+  /* ---------- puzzle-done bottom sheet ----------
+     The panel's Next Puzzle button can sit below the fold on a phone,
+     so once a puzzle ends the choice slides up from the bottom of the
+     viewport instead: View board (dismiss, stay on the final position)
+     or Next puzzle. It waits for the checkmate celebration to play,
+     and View board silences it for that puzzle — it never pops back
+     up over a position the player chose to study. Loading another
+     puzzle or switching tabs cancels a pending sheet. */
+  function hideDoneSheet() {
+    if (doneSheetTimer) { clearTimeout(doneSheetTimer); doneSheetTimer = null; }
+    if (els.doneSheet) {
+      els.doneSheet.classList.remove("show");
+      els.doneSheet.setAttribute("aria-hidden", "true");
+    }
+  }
+  function scheduleDoneSheet(info, delayMs) {
+    pz.doneInfo = info;
+    if (doneSheetTimer) clearTimeout(doneSheetTimer);
+    var forId = pz.currentId;
+    doneSheetTimer = setTimeout(function () {
+      doneSheetTimer = null;
+      if (mode !== "puzzle" || pz.currentId !== forId || pz.doneDismissed) return;
+      if (!pz.solvedNow && !pz.solutionShown) return;
+      els.doneSheetIcon.textContent = info.icon || "\u2713";
+      els.doneSheetTitle.textContent = info.title;
+      els.doneSheetSub.textContent = info.sub || "";
+      els.doneNextBtn.textContent =
+        solvedCount() >= PUZZLES.length ? "Keep practising" : "Next puzzle";
+      els.doneSheet.removeAttribute("aria-hidden");
+      els.doneSheet.classList.add("show");
+    }, delayMs);
+  }
   /* Captured row convention (chess.com): beside a player's name go the
      pieces THAT player captured, drawn in the opponent's colour — black
      pieces beside the White player, white pieces beside the Black player.
@@ -1273,6 +1309,8 @@ if (typeof document !== "undefined") (function () {
     pz.wrongOnMove = 0; pz.autoHint = false; pz.wrongAnimating = false;
     els.hintBtn.classList.remove("hint-pulse");
     pz.solvedNow = false; pz.solutionShown = false; pz.locked = false; pz.penalty = 0;
+    pz.doneDismissed = false; pz.doneInfo = null;
+    hideDoneSheet();
     pz.lineOverride = null;
     pz.startMaterial = materialOf(pz.state, pz.color);
     pendingPromo = null;
@@ -1539,6 +1577,16 @@ if (typeof document !== "undefined") (function () {
         return mode === "puzzle" && pz.currentId === solvedId && pz.solvedNow;
       }
     });
+    /* Then the choice slides up — after the king tips and the confetti
+       lands, so the celebration gets its moment first. */
+    scheduleDoneSheet({
+      icon: "\u2713",
+      title: solvedCount() >= PUZZLES.length ?
+        "Checkmate! All " + PUZZLES.length + " solved" : "Checkmate! Puzzle solved",
+      sub: p.motif + " \u00B7 +" + delta + " rating" +
+        (pz.streakMsg ? " \u00B7 " + pz.streakMsg :
+          pz.streak > 1 ? " \u00B7 Streak " + pz.streak : "")
+    }, reducedMotion() ? 350 : 1100);
   }
 
   /* Find a forced-mate line for the puzzle colour from a position where
@@ -2182,11 +2230,20 @@ if (typeof document !== "undefined") (function () {
     mode = next;
     pendingPromo = null;
     els.promoOverlay.classList.remove("show");
+    hideDoneSheet();
     resetBoardView();
     renderAll(true);
     if (mode === "puzzle") {
       if (!pz.coachText) setCoach(coachQuestion(currentPuzzle()));
       renderPuzzlePanel();
+      /* Coming back to a finished puzzle: re-offer the choice, unless
+         View board already dismissed it for this puzzle. A solution
+         playback abandoned mid-line does not count as finished. */
+      var finished = pz.solvedNow ||
+        (pz.solutionShown && pz.ply >= currentPuzzle().line.length);
+      if (finished && !pz.doneDismissed && pz.doneInfo) {
+        scheduleDoneSheet(pz.doneInfo, 400);
+      }
     } else {
       learn.locked = false;
       renderLearnPanel();
@@ -2272,6 +2329,13 @@ if (typeof document !== "undefined") (function () {
       renderAll(false);
       if (step >= p.line.length) {
         celebrateCheckmate(pz.state, { confetti: false, delay: 240 });
+        /* Same below-the-fold problem as a solve: once the line has
+           played out and the king has tipped, offer the choice. */
+        scheduleDoneSheet({
+          icon: GLYPH.k,
+          title: "Solution shown",
+          sub: p.motif + " \u00B7 Streak reset"
+        }, reducedMotion() ? 350 : 1100);
       }
       setTimeout(playStep, 750);
     }
@@ -2287,6 +2351,17 @@ if (typeof document !== "undefined") (function () {
     nextPuzzle();
   });
   els.nextPuzzleBtn.addEventListener("click", function () { nextPuzzle(); });
+  els.doneViewBtn.addEventListener("click", function () {
+    /* Stay on the final position; the panel's Next button below is
+       still there when they're done looking. No re-pop for this one. */
+    pz.doneDismissed = true;
+    hideDoneSheet();
+    playSound("select");
+  });
+  els.doneNextBtn.addEventListener("click", function () {
+    hideDoneSheet();
+    nextPuzzle();
+  });
   els.coachToggleBtn.addEventListener("click", function () {
     pz.coachOn = !pz.coachOn;
     if (pz.coachOn && !pz.coachText) setCoach(coachQuestion(currentPuzzle()));
