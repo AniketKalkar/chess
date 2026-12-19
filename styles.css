@@ -164,7 +164,7 @@
      small gap between types. --cap is set per row by fillCaptured so a long
      row shrinks instead of wrapping or pushing the bar around. */
   .captured {
-    --cap: 28px;
+    --cap: 34px;
     flex: 1 1 auto; min-width: 0;
     display: flex; align-items: flex-end; flex-wrap: nowrap;
     min-height: 26px; padding-bottom: 2px;
@@ -226,7 +226,7 @@
     0% { transform: scale(.55); } 60% { transform: scale(1.18); } 100% { transform: scale(1); }
   }
   .piece.wrong-anim { filter: drop-shadow(0 8px 9px rgba(0,0,0,.45)); }
-  .piece.wrong-anim .piece-inner { transform: scale(1.09); }
+  .piece.wrong-anim .piece-inner { transform: scale(1.06); }
   .btn.hint-pulse { animation: hint-pulse .95s ease-in-out infinite; }
   @keyframes hint-pulse {
     0%, 100% { box-shadow: 0 3px 0 #26292e, 0 0 0 0 rgba(74,128,180,.55); }
@@ -252,23 +252,37 @@
      tip live on .piece-inner, so they never fight the translation. */
   .piece {
     position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%;
+    /* glyphs sit low in their line box; this nudges every piece up a
+       touch so bases keep a visible margin on the bottom rank */
+    padding-bottom: 0.2cqw;
     display: grid; place-items: center;
-    font-size: 10.4cqw; line-height: 1;
+    /* The glyph em is taller than the square; without fixed tracks and a
+       zero minimum, the content sizes the box taller than 12.5% and the
+       percentage translation then offsets lower ranks further down. */
+    grid-template-columns: 100%; grid-template-rows: 100%;
+    min-width: 0; min-height: 0;
+    /* Glyphs draw at roughly 60-74% of the em depending on platform font,
+       so a 14.6cqw em (117% of the 12.5cqw square) puts the tallest
+       pieces' drawn height at about 88-92% of the square on desktop
+       fonts and still clearly larger on iOS, with a margin to every edge. */
+    font-size: 14.6cqw; line-height: 1;
     font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
     transition: transform .24s cubic-bezier(.25,.8,.3,1), opacity .18s ease;
     will-change: transform; z-index: 2;
   }
   .piece-inner {
     display: grid; place-items: center; width: 100%; height: 100%;
+    grid-template-columns: 100%; grid-template-rows: 100%;
+    min-width: 0; min-height: 0;
     transform-origin: 50% 88%;
     transition: transform .16s cubic-bezier(.25,.8,.3,1);
     will-change: transform;
   }
   .piece.no-anim, .piece.no-anim .piece-inner { transition: none; }
   .piece.selected-piece { z-index: 5; }
-  .piece.selected-piece .piece-inner { transform: scale(1.07); }
+  .piece.selected-piece .piece-inner { transform: scale(1.05); }
   .piece.dragging { transition: none; z-index: 6; filter: drop-shadow(0 12px 14px rgba(0,0,0,.48)); }
-  .piece.dragging .piece-inner { transform: scale(1.16); transition: transform .13s cubic-bezier(.25,.8,.3,1); }
+  .piece.dragging .piece-inner { transform: scale(1.12); transition: transform .13s cubic-bezier(.25,.8,.3,1); }
   .piece.settling { z-index: 6; }
   .piece.captured-ghost { z-index: 1; opacity: 0; }
   .piece.captured-ghost .piece-inner { transform: scale(.5) rotate(-14deg); transition: transform .2s ease-in; }
@@ -347,22 +361,40 @@
     stroke-width: 1.7; stroke-linecap: round;
   }
   svg.psvg .slit { stroke-width: 2.8; }
-  /* Staunton proportions, by drawn height: king a touch over queen (tallest),
-     rook/knight ~90% of queen, bishop ~83%, pawn ~68% (smallest). The glyph
-     font draws every piece the same height, so size is set per piece type;
-     the pawn/bishop SVG boxes below are scaled by the same factors in every
-     context (board, captured row, promotion picker). */
-  .piece.pt-k { font-size: 10.55cqw; }
-  .piece.pt-r, .piece.pt-n { font-size: 9.4cqw; }
+  /* Staunton proportions, by drawn height: king and queen the same height
+     and the tallest, rook/knight ~90% of them, bishop ~83%, pawn ~68%
+     (smallest). Size is set per piece type; the pawn/bishop SVG boxes
+     below are scaled by the same factors in every context (board,
+     captured row, promotion picker). The queen glyph itself draws a few
+     percent taller than the king glyph in the symbol fonts (at equal
+     font-size the king visibly looked smaller), so the king gets a +4%
+     font-size compensation: same drawn height as the queen, not merely
+     the same nominal size. */
+  .piece.pt-k { font-size: 15.2cqw; }
+  /* king/queen ink sits low and right of centre in its line box; shift it
+     back so the base and right edge keep the same margin as other pieces */
+  .piece.pt-k, .piece.pt-q { padding-right: 0.9cqw; padding-bottom: 0.6cqw; }
+  /* the drawn pawn/bishop sit low in their SVG boxes, so they take a
+     larger upward nudge than the glyph pieces */
+  .piece.pt-p { padding-bottom: 1cqw; }
+  .piece.pt-b { padding-bottom: 0.7cqw; }
+  .piece.pt-r { font-size: 13.2cqw; }
+  /* the knight glyph draws taller than the rook's, so it takes a smaller
+     em to land at the same drawn height, below king/queen */
+  .piece.pt-n { font-size: 12.4cqw; }
   .piece svg.psvg { filter: drop-shadow(0 3px 3px rgba(0,0,0,.35)); }
-  .piece svg.psvg-p { width: 7.25cqw; height: 7.25cqw; }
-  .piece svg.psvg-b { width: 7.75cqw; height: 7.75cqw; }
-  .captured .cap.cap-r, .captured .cap.cap-n { font-size: calc(var(--cap) * 0.92); }
+  .piece svg.psvg-p { width: 10.2cqw; height: 10.2cqw; }
+  .piece svg.psvg-b { width: 10.9cqw; height: 10.9cqw; }
+  .captured .cap.cap-k { font-size: calc(var(--cap) * 1.04); }
+  .captured .cap.cap-r { font-size: calc(var(--cap) * 0.9); }
+  .captured .cap.cap-n { font-size: calc(var(--cap) * 0.85); }
   .captured .cap svg.psvg-p { width: calc(var(--cap) * 0.68); height: calc(var(--cap) * 0.68); }
   .captured .cap svg.psvg-b { width: calc(var(--cap) * 0.74); height: calc(var(--cap) * 0.74); }
-  .promo-btn.pt-r, .promo-btn.pt-n { font-size: 41px; }
-  .promo-btn svg.psvg-p { width: 32.5px; height: 32.5px; }
-  .promo-btn svg.psvg-b { width: 35px; height: 35px; }
+  .promo-btn.pt-k { font-size: 69px; }
+  .promo-btn.pt-r { font-size: 59px; }
+  .promo-btn.pt-n { font-size: 56px; }
+  .promo-btn svg.psvg-p { width: 47px; height: 47px; }
+  .promo-btn svg.psvg-b { width: 50px; height: 50px; }
 
   /* ---------- overlays ---------- */
   .overlay {
@@ -385,7 +417,7 @@
   .promo-row { display: flex; gap: 10px; justify-content: center; }
   .promo-btn {
     width: 68px; height: 68px; border-radius: 10px; border: 0;
-    background: var(--sq-light); font-size: 46px; line-height: 1; cursor: pointer;
+    background: var(--sq-light); font-size: 66px; line-height: 1; cursor: pointer;
     font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
     display: grid; place-items: center;
   }

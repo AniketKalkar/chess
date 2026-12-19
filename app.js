@@ -1011,8 +1011,10 @@ if (typeof document !== "undefined") (function () {
     var b = document.createElement("div");
     b.className = "mate-badge " + kind;
     b.textContent = glyph;
-    b.style.left = (pos.c * 12.5 + 6.6) + "%";
-    b.style.top = (pos.r * 12.5 + 0.6) + "%";
+    /* Tucked into the square's top-right corner so the badge sits clear of
+       the now-larger piece as much as possible while staying in-square. */
+    b.style.left = (pos.c * 12.5 + 7.0) + "%";
+    b.style.top = (pos.r * 12.5 + 0.3) + "%";
     b.style.animationDelay = delayMs + "ms";
     els.mateLayer.appendChild(b);
   }
@@ -1138,7 +1140,7 @@ if (typeof document !== "undefined") (function () {
     // Long rows shrink a step at a time so the row always fits on one line
     // beside the name, whatever the phone width.
     var n = sorted.length;
-    el.style.setProperty("--cap", (n <= 7 ? 28 : n <= 10 ? 26 : n <= 12 ? 24 : 22) + "px");
+    el.style.setProperty("--cap", (n <= 7 ? 34 : n <= 10 ? 31 : n <= 12 ? 28 : 26) + "px");
     sorted.forEach(function (t, i) {
       var s = document.createElement("span");
       s.className = "cap cap-" + capturedColor + " cap-" + t;
@@ -1148,7 +1150,7 @@ if (typeof document !== "undefined") (function () {
     });
     // Final safety net for narrow phones: keep shrinking the icons until
     // the whole row (pieces + score) fits the space beside the name.
-    var cap = parseFloat(el.style.getPropertyValue("--cap")) || 28;
+    var cap = parseFloat(el.style.getPropertyValue("--cap")) || 34;
     while (cap > 13 && el.clientWidth > 0 && el.scrollWidth > el.clientWidth) {
       cap -= 1;
       el.style.setProperty("--cap", cap + "px");
