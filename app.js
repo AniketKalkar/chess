@@ -407,7 +407,7 @@ if (typeof document !== "undefined") (function () {
     state: null, color: "w", ply: 0, misses: 0, hints: 0,
     hintLevel: 0, solvedNow: false, solutionShown: false,
     locked: false, penalty: 0, startMaterial: 0, lineOverride: null, recentGoals: [],
-    wrongOnMove: 0, autoHint: false, wrongAnimating: false,
+    wrongOnMove: 0, autoHint: false, wrongAnimating: false, streakBroken: false,
     coachOn: true, coachText: "", difficulty: "mixed",
     doneDismissed: false, doneInfo: null
   };
@@ -1307,6 +1307,7 @@ if (typeof document !== "undefined") (function () {
     pz.color = pz.state.turn;
     pz.ply = 0; pz.misses = 0; pz.hints = 0; pz.hintLevel = 0;
     pz.wrongOnMove = 0; pz.autoHint = false; pz.wrongAnimating = false;
+    pz.streakBroken = false;
     els.hintBtn.classList.remove("hint-pulse");
     pz.solvedNow = false; pz.solutionShown = false; pz.locked = false; pz.penalty = 0;
     pz.doneDismissed = false; pz.doneInfo = null;
@@ -1385,6 +1386,18 @@ if (typeof document !== "undefined") (function () {
       pz.streakMsgTimer = null;
     }
   }
+  /* The streak counts clean solves in a row. The first wrong move or
+     hint on a puzzle resets it to 0 and marks the puzzle not clean, so
+     finishing it still counts as solved but does not restart the
+     streak — the next clean solve does. Returns true when there was a
+     streak to lose, so feedback can say so. */
+  function breakStreak() {
+    var lost = pz.streak > 0;
+    pz.streak = 0;
+    pz.streakBroken = true;
+    clearStreakMsg();
+    return lost;
+  }
   function renderPuzzlePanel() {
     var p = currentPuzzle();
     els.coachRow.hidden = !pz.coachOn;
@@ -1442,12 +1455,14 @@ if (typeof document !== "undefined") (function () {
      with a low thud, it pauses briefly, then glides home and stays
      selected with its move dots up, so retrying is one tap. The whole
      cycle is ~830ms and input is locked only for that long. Only the
-     first wrong try on a puzzle costs rating; retries are free. After
-     2 wrong tries on the same move the correct piece is highlighted
-     for free; after 3 the Hint button pulses. */
+     first wrong try on a puzzle costs rating; retries are free, but
+     the first wrong try resets the streak. After 2 wrong tries on the
+     same move the correct piece is highlighted for free; after 3 the
+     Hint button pulses. */
   function puzzleWrongMove(m) {
     pz.misses++;
     pz.wrongOnMove++;
+    var streakLost = breakStreak();
     var penalty = pz.misses === 1 ? Math.min(6, Math.max(0, pz.rating - 100)) : 0;
     if (penalty > 0) {
       pz.penalty += penalty;
@@ -1456,6 +1471,7 @@ if (typeof document !== "undefined") (function () {
     var feedback = penalty > 0 ?
       "Not quite — try again. (−" + penalty + " rating; more retries are free)" :
       "Not quite — try again, no more rating loss.";
+    if (streakLost) feedback += " Streak reset.";
     if (pz.wrongOnMove === 2) feedback += " The right piece is highlighted.";
     else if (pz.wrongOnMove >= 3 && pz.hintLevel < 2) feedback += " Hint can show you the square.";
     setFeedback("bad", feedback);
@@ -1546,13 +1562,20 @@ if (typeof document !== "undefined") (function () {
     pz.locked = false;
     var firstTime = !pz.solved[p.id];
     pz.solved[p.id] = true;
-    var prevBest = pz.bestStreak;
-    pz.streak++;
-    if (pz.streak > prevBest) {
-      pz.bestStreak = pz.streak;
-      celebrateStreak(prevBest === 0 ? "First streak set!" : "New best streak!");
-    } else if (pz.streak === prevBest && prevBest > 1) {
-      celebrateStreak("You matched your best!");
+    /* Only a clean solve (no wrong move, no hint) builds the streak.
+       Solving after a reset still counts, but the streak stays at 0
+       until the next clean solve. */
+    if (!pz.streakBroken) {
+      var prevBest = pz.bestStreak;
+      pz.streak++;
+      if (pz.streak > prevBest) {
+        pz.bestStreak = pz.streak;
+        celebrateStreak(prevBest === 0 ? "First streak set!" : "New best streak!");
+      } else if (pz.streak === prevBest && prevBest > 1) {
+        celebrateStreak("You matched your best!");
+      } else {
+        clearStreakMsg();
+      }
     } else {
       clearStreakMsg();
     }
@@ -2266,6 +2289,8 @@ if (typeof document !== "undefined") (function () {
     if (!expected) return;
     var sq = uciToSquares(expected);
     els.hintBtn.classList.remove("hint-pulse");
+    /* Either hint level resets the streak, same as a wrong move. */
+    var streakNote = breakStreak() ? " Streak reset." : "";
     if (pz.autoHint && pz.hintLevel === 0) {
       // the piece was already highlighted for free after wrong tries,
       // so this tap shows where it goes (one hint charge, not two)
@@ -2273,20 +2298,21 @@ if (typeof document !== "undefined") (function () {
       pz.hintLevel = 2;
       pz.hints++;
       hintFrom = sq.from; hintTo = sq.to;
-      setFeedback("info", "Hint: move it to the outlined square.");
+      setFeedback("info", "Hint: move it to the outlined square." + streakNote);
       setCoach("Move the highlighted piece to the outlined square. Then look at what it threatens.");
     } else if (pz.hintLevel === 0) {
       pz.hintLevel = 1;
       pz.hints++;
       hintFrom = sq.from; hintTo = -1;
-      setFeedback("info", "Hint: move the highlighted piece.");
+      setFeedback("info", "Hint: move the highlighted piece." + streakNote);
       setCoach("Start with the highlighted piece. What does it attack, and what does moving it uncover?");
     } else {
       if (pz.hintLevel === 1) { pz.hintLevel = 2; pz.hints++; }
       hintFrom = sq.from; hintTo = sq.to;
-      setFeedback("info", "Hint: move it to the outlined square.");
+      setFeedback("info", "Hint: move it to the outlined square." + streakNote);
       setCoach("Move the highlighted piece to the outlined square. Then look at what it threatens.");
     }
+    savePuzzles();
     playSound("select");
     renderSquares(-1);
     renderPuzzlePanel();
